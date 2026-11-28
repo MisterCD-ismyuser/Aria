@@ -1,0 +1,671 @@
+#!/bin/bash
+# Aria AppImage launcher (packaging/AppRun -> installed at usr/bin/Aria).
+#
+# Qt runtime is a HYBRID: a pinned copy ships INSIDE the AppImage
+# (usr/lib/qt-runtime) as the self-contained default, and a per-user on-demand
+# copy (~/.local/share/Aria/qt-runtime) is installed only if the bundled one
+# breaks on this host. This wrapper:
+#   1. Picks a runtime: a proven user runtime, else the bundled one, else
+#      installs a compatible PyQt6 on demand.
+#   2. Probes Qt WebEngine via `Aria-core --check-qt` to verify it can
+#      initialize on THIS host (a kernel/Mesa/driver update can break a
+#      runtime). After a fresh install or a previous crash it runs a DEEP
+#      probe that loads the real frontend.
+#   3. If no runtime works it downloads a newer PyQt6 that hasn't failed on
+#      this host yet, remembering failures in $STATE_DIR/.failed so the search
+#      converges. Install runs with a live progress window.
+#   4. Records a crash stamp if the app exits abnormally, so the next launch
+#      re-validates the runtime instead of trusting it.
+#   5. Only gives up (with an explanatory dialog) after 2 installs per launch.
+#
+# Markers always live in the writable user dir ($STATE_DIR); the GPU/DRM/glib
+# base always comes from the HOST (never bundled), so a kernel update cannot
+# desync a stale bundled graphics stack.
+#
+# All dialog fallbacks (kdialog -> zenity -> Xdialog -> xmessage -> terminal)
+# keep it working across as many desktops as possible.
+
+set -u
+
+# ── Locate ourselves without any host utility ───────────────────────
+# `readlink`/`dirname` are host coreutils; a bundled-library shadowing bug can
+# make them refuse to start. Resolve $BASH_SOURCE with pure bash instead.
+_self="${BASH_SOURCE[0]:-$0}"
+case "$_self" in
+    */*) _dir="${_self%/*}" ;;
+    *)   _dir="." ;;
+esac
+DIR="$(cd -P "$_dir" && pwd)"
+unset _self _dir
+
+PY="$DIR/python"                # bundled standalone python (ships pip)
+CORE="$DIR/Aria-core"           # the real frozen app (renamed from Aria)
+QTI="$DIR/qt_install.py"
+
+# ── Host-clean baseline ─────────────────────────────────────────────
+# START from a clean slate: everything the LAUNCHER itself runs (mkdir, rm,
+# dialogs, notify-send, kill, tail, ...) must use the HOST's own libraries,
+# never copies bundled in the AppImage. We therefore leave LD_LIBRARY_PATH
+# unset here and expose the app's search path separately as $ARIA_LIB_PATH,
+# applying it ONLY to the app/probe/installer commands. This is what makes the
+# launcher immune to the host-toolchain-drift class that caused the 2026-10
+# crash (host coreutils began requiring a newer libsystemd symbol than the
+# bundled copy, so `cat`/`tee`/`uname` — and thus the whole probe — died).
+_ARIA_LD_IN="${LD_LIBRARY_PATH:-}"
+unset LD_LIBRARY_PATH
+
+# The standalone Python has a hardcoded sys.prefix from its build environment.
+# When running from the AppImage's FUSE mount, the prefix doesn't match the
+# mount path. Setting PYTHONHOME tells Python where to find its standard
+# library (encodings, etc.) so qt_install.py can execute.
+export PYTHONHOME="$DIR/../lib/python-standalone"
+
+# ── Runtime locations (hybrid) ──────────────────────────────────────
+# Two possible Qt runtimes, in preference order:
+#   * RT_USER    — a per-user, on-demand PyQt6 install. This is the ADAPTIVE
+#                  copy: if a kernel/driver/glibc/Chromium change ever breaks
+#                  the shipped one, the launcher downloads a matching PyQt6
+#                  here and uses it from then on.
+#   * RT_BUNDLED — the pinned PyQt6 shipped INSIDE the AppImage (usr/lib/
+#                  qt-runtime). This is the self-contained default: no
+#                  download, works offline.
+# Precedence: a proven user runtime, else the bundled one, else install.
+# Markers (.gl_mode/.sw_flags/.known_good/.crashed/.failed) always live in the
+# writable user dir (STATE_DIR) — never in the read-only bundle.
+RT_USER="${ARIA_QT_RUNTIME:-${XDG_DATA_HOME:-$HOME/.local/share}/Aria/qt-runtime}"
+RT_BUNDLED="$DIR/../lib/qt-runtime"
+STATE_DIR="$RT_USER"
+mkdir -p "$STATE_DIR" 2>/dev/null || true
+
+# ── App search path: chosen Qt first, host second, bundle last ──────
+#   1. <rt>/Qt6/lib, <rt>  the SELECTED Qt runtime — must win (it is what the
+#                          probe validated on this host).
+#   2. system dirs         the HOST's self-consistent libraries — this is what
+#                          makes the app survive system updates (newer host
+#                          libs are used instead of stale bundled copies).
+#   3. usr/lib ...         AppImage fallbacks, consulted ONLY when the host has
+#                          nothing: a missing library is served from the bundle
+#                          so the user is never asked to hand-install anything.
+# Recomputed per candidate by build_aria_lib_path. COMPAT_DIRS holds the
+# libpthread/libgthread shim dirs created below (runtime-independent).
+ARIA_LIB_PATH=""
+COMPAT_DIRS=""
+add_compat_dir() {
+    local d="$1"
+    [ -d "$d" ] || return 0
+    case ":$COMPAT_DIRS:" in
+        *":$d:"*) ;;
+        *) COMPAT_DIRS="${COMPAT_DIRS:+$COMPAT_DIRS:}$d" ;;
+    esac
+}
+build_aria_lib_path() {
+    local rt="$1" d
+    ARIA_LIB_PATH="$rt/PyQt6/Qt6/lib:$rt"
+    for d in /lib64 /usr/lib64 /lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu /lib /usr/lib; do
+        [ -d "$d" ] || continue
+        case ":$ARIA_LIB_PATH:" in
+            *":$d:"*) ;;
+            *) ARIA_LIB_PATH="${ARIA_LIB_PATH:+$ARIA_LIB_PATH:}$d" ;;
+        esac
+    done
+    # libpthread/libgthread compat shim dirs (already colon-joined).
+    [ -n "$COMPAT_DIRS" ] && ARIA_LIB_PATH="${ARIA_LIB_PATH:+$ARIA_LIB_PATH:}$COMPAT_DIRS"
+    # AppImage fallbacks last (used only when the host has nothing).
+    for d in "$DIR/../lib/python-standalone/lib" "$DIR/../lib"; do
+        [ -d "$d" ] || continue
+        case ":$ARIA_LIB_PATH:" in
+            *":$d:"*) ;;
+            *) ARIA_LIB_PATH="${ARIA_LIB_PATH:+$ARIA_LIB_PATH:}$d" ;;
+        esac
+    done
+}
+
+# ── Diagnostics log ─────────────────────────────────────────────────
+# A tiny, always-on trace of the launch decision. Today's failure was extra
+# painful because the poisoned `tee` silently ate the probe output; persisting
+# this (with builtins only) means the next "it broke" report is diagnosable.
+ARIA_LOG="${STATE_DIR%/*}/aria-launch.log"
+diag() {
+    printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$ARIA_LOG" 2>/dev/null || true
+}
+diag "--- launch: DIR=$DIR user_rt=$RT_USER bundled_rt=$RT_BUNDLED incoming_LD_LIBRARY_PATH='${_ARIA_LD_IN:-}'"
+
+# Scratch file feeding the install progress dialog (regular file, so it never
+# blocks the installer). Always cleaned up on exit.
+PROGRESS_FILE="${TMPDIR:-/tmp}/aria-qt-progress.$$"
+trap 'rm -f "$PROGRESS_FILE"' EXIT
+
+confirm() {
+    # Ask a yes/no question; returns 0 (yes) / 1 (no). First working dialog wins.
+    if command -v kdialog >/dev/null 2>&1; then
+        kdialog --title "Aria" --yesno "$1"
+        return $?
+    fi
+    if command -v zenity >/dev/null 2>&1; then
+        zenity --question --title "Aria" --text "$1" --ok-label "Update" --cancel-label "Exit"
+        return $?
+    fi
+    if command -v Xdialog >/dev/null 2>&1; then
+        Xdialog --title "Aria" --yesno "$1" 0 0
+        return $?
+    fi
+    if command -v xmessage >/dev/null 2>&1; then
+        xmessage -center -buttons "Yes:0,No:1" "$1"
+        return $?
+    fi
+    echo "$1 [y/N]" >&2
+    local a
+    read -r a
+    [ "$a" = "y" ] || [ "$a" = "Y" ]
+}
+
+notify() {
+    # Non-blocking status hint while the (multi-minute) install runs.
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -a Aria "Aria" "$1" 2>/dev/null || true
+    fi
+}
+
+error_dialog() {
+    if command -v kdialog >/dev/null 2>&1; then
+        kdialog --title "Aria" --error "$1" 2>/dev/null || true
+    elif command -v zenity >/dev/null 2>&1; then
+        zenity --error --title "Aria" --text "$1" 2>/dev/null || true
+    elif command -v xmessage >/dev/null 2>&1; then
+        xmessage -center "$1" 2>/dev/null || true
+    fi
+    echo "$1" >&2
+}
+
+die() {
+    error_dialog "$1"
+    exit 1
+}
+
+runtime_version() {
+    # Version of a given runtime dir (its .version marker), or empty.
+    # $(<file) is a bash builtin — no host `cat` (which can be broken by
+    # bundled-library shadowing).
+    local rt="$1"
+    [ -n "$rt" ] && [ -f "$rt/.version" ] && printf '%s' "$(<"$rt/.version")"
+    return 0
+}
+
+known_good() {
+    # Version proven by a REAL app run on this host (stamped by the app once
+    # its frontend fully loads). Empty when no runtime was ever proven.
+    [ -f "$STATE_DIR/.known_good" ] && printf '%s' "$(<"$STATE_DIR/.known_good")"
+    return 0
+}
+
+record_failed() {
+    # Remember a version whose probe failed on this host (escalation memory).
+    # Persists so the launcher never re-tries it until proven good.
+    local v="$1" line
+    [ -n "$v" ] || return 0
+    if [ -f "$STATE_DIR/.failed" ]; then
+        while IFS= read -r line; do
+            [ "$line" = "$v" ] && return 0
+        done < "$STATE_DIR/.failed"
+    fi
+    printf '%s\n' "$v" >> "$STATE_DIR/.failed"
+}
+
+failed_csv() {
+    # Comma-joined failed versions, for qt_install.py --exclude.
+    local csv="" v
+    if [ -f "$STATE_DIR/.failed" ]; then
+        while IFS= read -r v; do
+            [ -n "$v" ] && csv="${csv:+$csv,}$v"
+        done < "$STATE_DIR/.failed"
+    fi
+    printf '%s' "$csv"
+}
+
+launch_app() {
+    # Run the real app in the foreground so a crash can be recorded.
+    rm -f "$STATE_DIR/.crashed"
+    # The probe proved a GL mode (and, for software mode, a flag set) for this
+    # host; the app must use the same runtime + mode.
+    diag "launch rt=$RT_LIB mode=$ARIA_GL_MODE flags='${ARIA_SOFTWARE_FLAGS:-}'"
+    LD_LIBRARY_PATH="$ARIA_LIB_PATH" ARIA_QT_RUNTIME="$RT_LIB" \
+        ARIA_GL_MODE="$ARIA_GL_MODE" "$CORE" "$@"
+    local rc=$?
+    if [ "$rc" != "0" ]; then
+        # Non-zero exit = crash/abort. Next launch re-probes (deep) this runtime.
+        printf '1\n' > "$STATE_DIR/.crashed"
+    fi
+    exit "$rc"
+}
+
+do_launch() {
+    # $RT_LIB, $mode, $SW_MODE_FLAGS are set by the caller. Persist the choice
+    # (markers always in the writable user dir) and launch. launch_app() exits.
+    printf '%s\n' "$mode" > "$STATE_DIR/.gl_mode"
+    if [ "$mode" = "software" ]; then
+        printf '%s\n' "${SW_MODE_FLAGS:-}" > "$STATE_DIR/.sw_flags"
+        export ARIA_SOFTWARE_FLAGS="${SW_MODE_FLAGS:-}"
+    else
+        rm -f "$STATE_DIR/.sw_flags"
+        unset ARIA_SOFTWARE_FLAGS
+    fi
+    rm -f "$STATE_DIR/.failed"
+    export ARIA_GL_MODE="$mode"
+    launch_app "$@"
+}
+
+probe_mode() {
+    # Run the Qt probe for one GL mode ("hardware" or "software").
+    # Sets $probe_ok (0=loaded) and $probe_webgl (0/1) from the probe's
+    # ARIA_WEBGL marker. Probe output passes through live so failures stay
+    # visible and a slow deep probe doesn't look hung.
+    #
+    # Builtins only: host coreutils (cat/tee/grep/sed) can be broken by
+    # AppImage-bundled library shadowing, and when that happens `tee` silently
+    # eats the probe output and `grep` can never see the ARIA_WEBGL marker —
+    # the bug that forced every host onto the crashy software path.
+    local mode="$1" tmp line content
+    tmp="${TMPDIR:-/tmp}/aria-probe.$$"
+    # The app/probe gets $ARIA_LIB_PATH (chosen Qt, then host, then bundle) and
+    # ARIA_QT_RUNTIME=$RT_LIB so apply_runtime() loads the chosen runtime. The
+    # launcher's own environment stays clean. ARIA_SOFTWARE_FLAGS (if exported
+    # by the caller) is inherited by the core, read in app/gl_mode.py.
+    LD_LIBRARY_PATH="$ARIA_LIB_PATH" ARIA_QT_RUNTIME="$RT_LIB" ARIA_GL_MODE="$mode" \
+        "$CORE" --check-qt ${PROBE_ARGS:+$PROBE_ARGS} >"$tmp" 2>&1
+    probe_ok=$?
+    content="$(<"$tmp")"
+    # Show the probe output (builtin read/printf, no tee).
+    while IFS= read -r line || [ -n "$line" ]; do printf '%s\n' "$line" >&2; done < "$tmp"
+    probe_webgl=0
+    case "$content" in
+        *"ARIA_WEBGL=1"*) probe_webgl=1 ;;
+    esac
+    diag "probe mode=$mode rc=$probe_ok webgl=$probe_webgl flags='${ARIA_SOFTWARE_FLAGS:-}'${PROBE_ARGS:+ deep}"
+    # Extract a missing shared library name from
+    # "libfoo.so.1: cannot open shared object file" without grep/sed.
+    if [ "$probe_ok" != "0" ] && [[ "$content" == *"cannot open shared object file"* ]]; then
+        if [[ "$content" =~ ([^[:space:]:]+)[[:space:]]*:[[:space:]]*cannot[[:space:]]open[[:space:]]shared[[:space:]]object[[:space:]]file ]]; then
+            MISSING_LIB="${BASH_REMATCH[1]}"
+        fi
+    fi
+    rm -f "$tmp"
+}
+
+show_progress() {
+    # Live install progress window, fed by P:<percent> / S:<status> lines the
+    # installer appends to $PROGRESS_FILE. Every path is bounded by the
+    # installer's lifetime, so the dialog ALWAYS closes when the install ends.
+    # Returns 1 only when the user cancels a zenity dialog (its cancel signal).
+    local ipid="$1"
+    if command -v zenity >/dev/null 2>&1; then
+        tail -n +1 -f --pid="$ipid" "$PROGRESS_FILE" 2>/dev/null | \
+        while IFS= read -r line; do
+            case "$line" in
+                P:*) echo "${line#P:}" ;;
+                S:*) echo "#${line#S:}" ;;
+            esac
+        done | zenity --progress --title="Aria" --text="Updating..." --percentage=0 \
+                --auto-close --auto-kill 2>/dev/null
+        return "${PIPESTATUS[2]:-0}"
+    fi
+    if command -v kdialog >/dev/null 2>&1; then
+        # kdialog --progressbar prints "service /ProgressDialog" to stdout;
+        # the ref MUST be split into service + path or every D-Bus call fails.
+        # Prefer qdbus6 (Qt6 kdialog) then qdbus; fall back to an indeterminate
+        # bar when no working qdbus exists.
+        local QDBUS="" ref="" svc="" path="" kp=""
+        command -v qdbus6 >/dev/null 2>&1 && QDBUS="qdbus6"
+        if [ -z "$QDBUS" ]; then
+            command -v qdbus >/dev/null 2>&1 && QDBUS="qdbus"
+        fi
+        if [ -n "$QDBUS" ]; then
+            ref="$(kdialog --progressbar "Updating..." 100 2>/dev/null | tr -d '\n')"
+            svc="${ref%% *}"
+            path="${ref##* }"
+            if [ -n "$svc" ] && [ -n "$path" ] && [ "$svc" != "$path" ]; then
+                while kill -0 "$ipid" 2>/dev/null; do
+                    p="$(grep '^P:' "$PROGRESS_FILE" 2>/dev/null | tail -1 | cut -d: -f2)"
+                    s="$(grep '^S:' "$PROGRESS_FILE" 2>/dev/null | tail -1 | cut -d: -f2-)"
+                    [ -n "$p" ] && "$QDBUS" "$svc" "$path" Set "" value "$p" >/dev/null 2>&1
+                    [ -n "$s" ] && "$QDBUS" "$svc" "$path" setLabelText "$s" >/dev/null 2>&1
+                    sleep 0.2
+                done
+                "$QDBUS" "$svc" "$path" close >/dev/null 2>&1
+                return 0
+            fi
+        fi
+        # No working qdbus / malformed ref: indeterminate bar, closed on finish.
+        kdialog --progressbar "Updating..." 0 >/dev/null 2>&1 &
+        kp=$!
+        while kill -0 "$ipid" 2>/dev/null; do sleep 1; done
+        kill "$kp" 2>/dev/null
+        return 0
+    fi
+    return 0
+}
+
+run_install() {
+    # Run the installer with a progress dialog. Returns the installer's rc,
+    # or 130 if the user cancelled the dialog.
+    local rc=1 ipid zpid
+    : > "$PROGRESS_FILE"
+    # Log OUTSIDE the runtime dir: install() rmtrees the runtime dir on every
+    # swap, which used to destroy this log (and with it all installer
+    # diagnostics) on every successful install. The installer targets the
+    # writable USER runtime (RT_USER) and runs under the bundled standalone
+    # Python, which has RUNPATH and needs no app libs.
+    ARIA_QT_RUNTIME="$RT_USER" ARIA_QT_PROGRESS_FILE="$PROGRESS_FILE" \
+        "$PY" "$QTI" install "$@" >"${STATE_DIR%/*}/qt-install-last.log" 2>&1 &
+    ipid=$!
+    show_progress "$ipid" &
+    zpid=$!
+    # Wait for whichever finishes first. wait -n REAPS it, so the subsequent
+    # kill -0 reflects the truth (a plain kill -0 loop would see zombies as
+    # alive and hang). rc is the finished job's exit status.
+    wait -n "$ipid" "$zpid" 2>/dev/null
+    rc=$?
+    if kill -0 "$ipid" 2>/dev/null; then
+        # Dialog ended while the installer is still running. Only a zenity
+        # cancel (exit 1) aborts; an auto-close just lets the install finish.
+        if [ "$rc" = "1" ]; then
+            kill "$ipid" 2>/dev/null
+            wait "$ipid" 2>/dev/null
+            wait "$zpid" 2>/dev/null || true
+            rm -f "$PROGRESS_FILE"
+            return 130
+        fi
+        wait "$ipid"; rc=$?
+        wait "$zpid" 2>/dev/null || true
+        rm -f "$PROGRESS_FILE"
+        return "$rc"
+    fi
+    # Installer finished first (rc is its exit status). Give the dialog a
+    # moment to self-close, then force-close it so we never leave a window.
+    for _ in 1 2 3 4 5; do
+        kill -0 "$zpid" 2>/dev/null || break
+        sleep 1
+    done
+    kill "$zpid" 2>/dev/null
+    wait "$zpid" 2>/dev/null || true
+    rm -f "$PROGRESS_FILE"
+    return "$rc"
+}
+
+do_install() {
+    # Wrapper around run_install: exit quietly on user cancel, else die on failure.
+    run_install "$@"
+    local rc=$?
+    [ "$rc" = "0" ] && return 0
+    [ "$rc" = "130" ] && exit 1
+    die "Aria could not update its interface engine. Check your internet connection and try again."
+}
+
+if [ ! -f "$CORE" ] || [ ! -x "$PY" ]; then
+    die "Aria is missing its main program or helper Python ($DIR). Please re-download Aria."
+fi
+
+# Library search paths are assembled once, at the top, into $ARIA_LIB_PATH
+# (Qt runtime → host system dirs → bundled fallback). They are applied ONLY to
+# the app/probe/installer commands; the launcher's own environment stays
+# host-clean. See the header for the rationale.
+
+# ── Bundled tools on PATH ────────────────────────────────────────────
+# mpv/ffmpeg/ffprobe are bundled next to this launcher. Aria's own code
+# finds them via _binaries.resolve_bin(), but third-party libraries in AI
+# workers (e.g. audio-separator's shutil.which("ffmpeg")) only consult PATH,
+# and a desktop-launched AppImage never has the mount's usr/bin on it.
+case ":${PATH:-}:" in
+    *":$DIR:"*) ;;  # already present
+    *) export PATH="$DIR:${PATH:-/usr/local/bin:/usr/bin:/bin}" ;;
+esac
+
+# ── Keep big temp staging off RAM-backed /tmp ────────────────────────
+# Desktop sessions leave TMPDIR unset, so children stage into /tmp — a
+# systemd tmp.mount capped at 50% of RAM. The AI installer downloads
+# multi-GB wheels there and dies mid-download with "Errno 122 Disk quota
+# exceeded" on low-RAM machines. Point TMPDIR at a stable per-user dir on
+# real disk instead (set unconditionally: predictable beats polite here).
+ARIA_TMP="${XDG_DATA_HOME:-$HOME/.local/share}/Aria/tmp"
+mkdir -p "$ARIA_TMP" 2>/dev/null || true
+export TMPDIR="$ARIA_TMP"
+
+# ── libpthread.so.0 compat symlink (glibc 2.34+ merge) ─────────────
+# On glibc 2.34+, libpthread was merged into libc. The compat symlink
+# (libpthread.so.0 -> libc.so.6) should exist in /lib64/ but is missing on
+# some distros (openSUSE). If libpthread.so.0 is not found, create a symlink
+# in a temp dir and add it to LD_LIBRARY_PATH so PyQt6 can load.
+LPPTHREAD_FOUND=0
+for _d in /lib64 /usr/lib64 /lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu /lib /usr/lib "$DIR/../lib/python-standalone/lib"; do
+    if [ -e "$_d/libpthread.so.0" ]; then
+        LPPTHREAD_FOUND=1
+        break
+    fi
+done
+if [ "$LPPTHREAD_FOUND" = "0" ]; then
+    # Find libc.so.6 — the actual library libpthread forwards to.
+    _LIBC=""
+    for _d in /lib64 /usr/lib64 /lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu /lib /usr/lib; do
+        if [ -e "$_d/libc.so.6" ]; then
+            _LIBC="$_d/libc.so.6"
+            break
+        fi
+    done
+    if [ -n "$_LIBC" ]; then
+        _SYMLINK_DIR="${TMPDIR:-/tmp}/aria-compat-$$"
+        mkdir -p "$_SYMLINK_DIR"
+        ln -sf "$_LIBC" "$_SYMLINK_DIR/libpthread.so.0"
+        add_compat_dir "$_SYMLINK_DIR"
+        echo "[AppRun] Created libpthread.so.0 -> $_LIBC in $_SYMLINK_DIR" >&2
+    else
+        echo "[AppRun] WARNING: neither libpthread.so.0 nor libc.so.6 found in system paths" >&2
+    fi
+fi
+
+# ── libgthread-2.0.so.0 compat shim ────────────────────────────────
+# Modern glib merged g_thread_* into libglib-2.0 and some distros stopped
+# shipping the separate file entirely (openSUSE Tumbleweed). Older PyQt6
+# wheels link their bundled libQt6DBus against it; when that load fails, the
+# dynamic linker falls back to the SYSTEM libQt6DBus, whose private-API
+# version almost always mismatches the wheel's core ("version
+# `Qt_6.x.y_PRIVATE_API' not found") and the probe crash-loops. A name-only
+# symlink to any available libglib-2.0.so.0 satisfies the loader (every
+# symbol has lived in libglib-2.0 since glib 2.32), keeping library
+# resolution inside the pip-installed wheel set.
+_GTHREAD_FOUND=0
+for _d in "$DIR/usr/lib" "$DIR/../lib" "$DIR/../lib/python-standalone/lib" \
+          /lib64 /usr/lib64 /usr/lib/x86_64-linux-gnu /lib /usr/lib \
+          "$RT_BUNDLED/PyQt6/Qt6/lib" "$RT_BUNDLED" \
+          "$RT_USER/PyQt6/Qt6/lib" "$RT_USER"; do
+    if [ -e "$_d/libgthread-2.0.so.0" ]; then
+        _GTHREAD_FOUND=1
+        break
+    fi
+done
+if [ "$_GTHREAD_FOUND" = "0" ]; then
+    _GLIB_PATH=""
+    for _d in "$DIR/usr/lib" "$DIR/../lib" "$DIR/../lib/python-standalone/lib" \
+              /lib64 /usr/lib64 /usr/lib/x86_64-linux-gnu /lib /usr/lib; do
+        if [ -e "$_d/libglib-2.0.so.0" ]; then
+            _GLIB_PATH="$_d/libglib-2.0.so.0"
+            break
+        fi
+    done
+    if [ -n "$_GLIB_PATH" ]; then
+        _GTHREAD_DIR="${TMPDIR:-/tmp}/aria-compat-gthread-$$"
+        mkdir -p "$_GTHREAD_DIR"
+        ln -sf "$_GLIB_PATH" "$_GTHREAD_DIR/libgthread-2.0.so.0"
+        add_compat_dir "$_GTHREAD_DIR"
+        echo "[AppRun] Created libgthread-2.0.so.0 -> $_GLIB_PATH in $_GTHREAD_DIR" >&2
+    else
+        echo "[AppRun] WARNING: neither libgthread-2.0.so.0 nor libglib-2.0.so.0 found; older Qt runtimes may fail to load" >&2
+    fi
+fi
+unset _d _LIBC _SYMLINK_DIR LPPTHREAD_FOUND _GTHREAD_FOUND _GLIB_PATH _GTHREAD_DIR
+
+# ── Software-renderer candidates ────────────────────────────────────
+# Ordered flag sets for software WebGL. Each is probed in its OWN process,
+# because an invalid value makes QtWebEngine qFatal()/abort — which would kill
+# the launcher if we probed them in-process. The first set that loads the page
+# (rc=0) wins; one that also yields WebGL (ARIA_WEBGL=1) is preferred. A future
+# Chromium/Qt flag change therefore degrades gracefully instead of bricking the
+# app. (--use-gl=swiftshader from the pre-fix code is intentionally absent: it
+# is rejected as FATAL by Chromium 130+.)
+# First choice uses `--disable-gpu-compositing`: software compositing (no
+# Vulkan texture spam) but the GPU process stays alive so WebGL — and the 3D
+# visualizer — still work. `--disable-gpu` variants follow as fallbacks (they
+# silence the spam but can kill WebGL, so they are NOT first).
+SOFTWARE_CANDIDATES=(
+    "--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-compositing --disable-gpu-sandbox --ignore-gpu-blocklist --in-process-gpu"
+    "--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-compositing --disable-gpu-sandbox --ignore-gpu-blocklist"
+    "--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu --disable-gpu-sandbox --ignore-gpu-blocklist --in-process-gpu"
+    "--use-angle=swiftshader-webgl --enable-unsafe-swiftshader --disable-gpu-compositing --disable-gpu-sandbox --ignore-gpu-blocklist"
+    "--use-gl=angle --use-angle=gl --enable-unsafe-swiftshader --disable-gpu-compositing --disable-gpu-sandbox --ignore-gpu-blocklist"
+    "--use-angle=gl --enable-unsafe-swiftshader --disable-gpu-sandbox --ignore-gpu-blocklist"
+)
+
+probe_software() {
+    # Try each candidate set in a fresh probe process. On success sets
+    # $SW_MODE_FLAGS to the accepted set (and $probe_ok/$probe_webgl reflect a
+    # final probe of it). Returns 0 when some set loaded without aborting.
+    local cand first_ok="" persisted="${ARIA_SOFTWARE_FLAGS:-}"
+    local candidates=()
+    [ -n "$persisted" ] && candidates+=("$persisted")
+    for cand in "${SOFTWARE_CANDIDATES[@]}"; do
+        [ "$cand" = "$persisted" ] && continue
+        candidates+=("$cand")
+    done
+    for cand in "${candidates[@]}"; do
+        export ARIA_SOFTWARE_FLAGS="$cand"
+        probe_mode software
+        if [ "$probe_ok" = "0" ] && [ "$probe_webgl" = "1" ]; then
+            SW_MODE_FLAGS="$cand"
+            return 0
+        fi
+        [ "$probe_ok" = "0" ] && [ -z "$first_ok" ] && first_ok="$cand"
+    done
+    # No set produced WebGL. Accept the first that at least didn't crash
+    # (anything beats refusing to start); re-probe it so the globals match.
+    if [ -n "$first_ok" ]; then
+        export ARIA_SOFTWARE_FLAGS="$first_ok"
+        probe_mode software
+        SW_MODE_FLAGS="$first_ok"
+        return 0
+    fi
+    return 1
+}
+
+# Reuse the software flag set proven on a previous launch (fast path).
+if [ -f "$STATE_DIR/.sw_flags" ]; then
+    ARIA_SOFTWARE_FLAGS="$(<"$STATE_DIR/.sw_flags")"
+fi
+export ARIA_SOFTWARE_FLAGS="${ARIA_SOFTWARE_FLAGS:-}"
+
+# Runtime candidate order: the user's on-demand runtime first (the adaptive
+# copy — preferred once it exists), then the bundled one (self-contained
+# default). Only dirs that actually contain a runtime (.version) qualify.
+runtime_candidates() {
+    RT_CANDIDATES=()
+    [ -f "$RT_USER/.version" ] && RT_CANDIDATES+=("$RT_USER")
+    [ -f "$RT_BUNDLED/.version" ] && RT_CANDIDATES+=("$RT_BUNDLED")
+}
+
+installs=0
+MISSING_LIB=""
+while : ; do
+    runtime_candidates
+
+    # Nothing installed at all → first-run on-demand install.
+    if [ ${#RT_CANDIDATES[@]} -eq 0 ]; then
+        notify "Aria is installing its interface engine (first run, ~300 MB)..."
+        do_install
+        installs=$((installs + 1))
+        continue
+    fi
+
+    # A runtime proven by a REAL run on this host makes old failures moot.
+    kg="$(known_good)"
+    if [ -n "$kg" ]; then
+        for _c in "${RT_CANDIDATES[@]}"; do
+            [ "$(runtime_version "$_c")" = "$kg" ] && rm -f "$STATE_DIR/.failed"
+        done
+        unset _c
+    fi
+
+    # Deep-probe when nothing is proven on this host or the app crashed before.
+    need_deep=0
+    [ "$kg" != "$(runtime_version "${RT_CANDIDATES[0]}")" ] && need_deep=1
+    [ -f "$STATE_DIR/.crashed" ] && need_deep=1
+    PROBE_ARGS=""
+    [ "$need_deep" = "1" ] && PROBE_ARGS="--deep"
+
+    # Search ALL runtime candidates for the best config. We PREFER one that
+    # actually yields WebGL (ARIA_WEBGL=1): a runtime that merely loads but has
+    # no WebGL (e.g. a stale user runtime) must never win over one that does.
+    # This was the bug where a stale runtime blocked the good bundled one.
+    # Only if nothing yields WebGL do we fall back to "loads OK, no WebGL"
+    # (app usable; the visualizer shows its "requires a GPU" message).
+    FALLBACK_RT=""; FALLBACK_MODE=""; FALLBACK_FLAGS=""
+    for RT_LIB in "${RT_CANDIDATES[@]}"; do
+        build_aria_lib_path "$RT_LIB"
+        diag "try rt=$RT_LIB version=$(runtime_version "$RT_LIB")"
+
+        # 1) hardware — needs a real WebGL context.
+        probe_mode hardware
+        if [ "$probe_ok" = "0" ] && [ "$probe_webgl" = "1" ]; then
+            mode="hardware"; SW_MODE_FLAGS=""
+            diag "chosen rt=$RT_LIB mode=hardware webgl=1"
+            do_launch "$@"
+        fi
+        if [ "$probe_ok" = "0" ] && [ -z "$FALLBACK_RT" ]; then
+            FALLBACK_RT="$RT_LIB"; FALLBACK_MODE="hardware"; FALLBACK_FLAGS=""
+        fi
+
+        # 2) software — the ladder internally prefers a WebGL-producing set.
+        if probe_software; then
+            if [ "$probe_ok" = "0" ] && [ "$probe_webgl" = "1" ]; then
+                mode="software"
+                diag "chosen rt=$RT_LIB mode=software webgl=1 flags='$SW_MODE_FLAGS'"
+                do_launch "$@"
+            fi
+            if [ "$probe_ok" = "0" ] && [ -z "$FALLBACK_RT" ]; then
+                FALLBACK_RT="$RT_LIB"; FALLBACK_MODE="software"; FALLBACK_FLAGS="$SW_MODE_FLAGS"
+            fi
+        fi
+    done
+
+    # No WebGL anywhere — use the first config that at least loaded so the app
+    # still runs (visualizer unavailable on this host).
+    if [ -n "$FALLBACK_RT" ]; then
+        RT_LIB="$FALLBACK_RT"; build_aria_lib_path "$RT_LIB"
+        mode="$FALLBACK_MODE"; SW_MODE_FLAGS="$FALLBACK_FLAGS"
+        diag "fallback rt=$RT_LIB mode=$mode (loads, no WebGL)"
+        do_launch "$@"
+    fi
+
+    # No candidate runtime worked on this host. Remember the versions that
+    # failed, then repair by installing a newer on-demand runtime (cap 2
+    # installs per launch; .failed memory carries the search across launches).
+    for _c in "${RT_CANDIDATES[@]}"; do
+        record_failed "$(runtime_version "$_c")"
+    done
+    unset _c
+    if [ "$installs" -ge 2 ]; then
+        break
+    fi
+    notify "Aria is updating its interface engine to work with this system..."
+    exc="$(failed_csv)"
+    if [ -n "$exc" ]; then
+        do_install --exclude "$exc"
+    else
+        do_install
+    fi
+    installs=$((installs + 1))
+done
+
+# A missing library reaching this point means it was found on NEITHER the host
+# NOR the AppImage bundle — rare, since the bundle carries a fallback for
+# everything. We deliberately do NOT instruct the user to install system
+# packages (the app is meant to be self-sufficient); point them at the log
+# instead so the gap can be fixed in a future build.
+diag "FATAL: no working GL mode; missing_lib='${MISSING_LIB:-}'"
+die $'Aria could not start its interface engine on this system after updating.'$'\n'$'\n'"${MISSING_LIB:+Missing library: $MISSING_LIB (found on neither the host nor the Aria bundle)\n\n}"$'Please report this to the Aria developer and include the log:\n  '"$ARIA_LOG"

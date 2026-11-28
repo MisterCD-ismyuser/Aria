@@ -1,0 +1,3 @@
+# Intentionally empty — nemo-toolkit's version pins are resolved during install,
+# then Steps 2c-2f in web_bridge.py upgrade specific packages afterward.
+# Using --constraint here causes pip resolver conflicts with nemo's hard pins.

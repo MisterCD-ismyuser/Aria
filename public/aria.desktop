@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Aria
+GenericName=Music Player
+Comment=Music, audiobook, and internet radio player
+Exec=aria %U
+Icon=aria
+Categories=AudioVideo;Audio;Player;
+Terminal=false
+MimeType=application/ogg;audio/aac;audio/aiff;audio/ape;audio/caf;audio/dsf;audio/flac;audio/m4a;audio/matroska;audio/mp3;audio/mp4;audio/mpeg;audio/ogg;audio/opus;audio/tak;audio/tta;audio/vnd.wave;audio/vorbis;audio/w64;audio/wav;audio/wavpack;audio/x-aac;audio/x-aiff;audio/x-ape;audio/x-caf;audio/x-dsf;audio/x-flac;audio/x-m4a;audio/x-matroska;audio/x-ms-wma;audio/x-speex;audio/x-tak;audio/x-tta;audio/x-w64;audio/x-wav;audio/x-wavpack;
+Keywords=music;audiobook;radio;player;
+StartupNotify=true
+StartupWMClass=aria

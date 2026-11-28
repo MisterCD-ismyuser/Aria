@@ -1,0 +1,35 @@
+{
+  "name": "aria-desktop",
+  "version": "1.0.0",
+  "description": "A local-first music and audiobook library, player, and word-level lyrics studio for Linux.",
+  "main": "parser.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "umask 000 && vite build",
+    "preview": "vite preview",
+    "test": "bash check.sh"
+  },
+  "keywords": [
+    "music",
+    "player",
+    "audiobooks",
+    "lyrics",
+    "linux",
+    "appimage"
+  ],
+  "author": "Aria contributors",
+  "license": "AGPL-3.0-only",
+  "type": "commonjs",
+  "dependencies": {
+    "@fortawesome/fontawesome-free": "^6.0.0",
+    "pako": "^3.0.1",
+    "pdfjs-dist": "^4.8.69",
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.185.0",
+    "eslint": "^10.4.1",
+    "vite": "^8.0.16"
+  },
+  "private": true
+}

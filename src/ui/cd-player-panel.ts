@@ -1,0 +1,264 @@
+// ── CD now-playing panel ──
+//
+// Reuses the library queue's current-card / row styling so a CD looks like
+// normal library playback. Transport lives in the global CD bar; this panel
+// only shows the current track and the disc's track list.
+
+import * as bridge from "../../bridge.js";
+import {
+  subscribeCd,
+  getCdState,
+  type CdDrive,
+  type CdMetadata,
+  type CdState,
+} from "../player/cd-store.js";
+import { playCd, playCdFile, watchCdBridge } from "../player/cd-actions.js";
+import { applyScrollbar } from "./scrollbar.js";
+import { fmt } from "../player/controls/shared-bar.js";
+import { isLyricsVisible, setLyricsVisible } from "./lyrics-overlay.ts";
+
+let _mounted = false;
+let _unsub: (() => void) | null = null;
+let _unwatch: (() => void) | null = null;
+let _visible = false;
+let _lastCover = "";
+let _lastListKey = "";
+let _lastScrollKey = "";
+
+const TEMPLATE = `
+  <div class="lmp-current-card cdp-library-card">
+    <div class="lmp-header-row">
+      <span class="lmp-header-title">Now Playing</span>
+      <div class="lmp-header-actions">
+        <button id="cdp-lyrics-toggle" class="lmp-icon-btn" title="Toggle Lyrics"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" style="width:14px;height:14px"><path d="M217.144 182.764 12.287 424.418c-17.482 20.622-16.145 53.137 2.972 72.254 19.117 19.116 51.712 20.551 72.434 3.185L331.484 295.55z" fill="currentColor" opacity="0.8"/><path d="M217.144 182.764c8.149 25.448 22.316 49.386 42.511 69.581 20.788 20.788 45.544 35.183 71.828 43.206l48.721-40.83-121.249-121.277z" fill="currentColor" opacity="0.5"/><circle cx="382.254" cy="129.746" r="129.745" fill="currentColor"/></svg></button>
+      </div>
+    </div>
+    <div class="lmp-card-meta">
+      <div class="lmp-cover lmp-cover-lg">
+        <i class="album-icon lmp-cover-icon"></i>
+        <img class="lmp-cover-img" src="" alt="" style="display:none;">
+      </div>
+      <div class="lmp-card-meta-text">
+        <div class="lmp-card-title">Audio CD</div>
+        <div class="lmp-card-artist-row">
+          <span class="lmp-card-artist"></span>
+          <span class="lmp-card-time">0:00</span>
+        </div>
+        <div class="lmp-card-album"></div>
+      </div>
+    </div>
+  </div>
+  <div class="cdp-queue-list" id="cdp-queue-list"></div>
+`;
+
+function esc(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => {
+    switch (c) {
+      case "&": return "&amp;";
+      case "<": return "&lt;";
+      case ">": return "&gt;";
+      case '"': return "&quot;";
+      default: return "&#39;";
+    }
+  });
+}
+
+function localArtUrl(path: string): string {
+  return path ? "/local" + path.split("/").map(encodeURIComponent).join("/") : "";
+}
+
+function trackDuration(track: any): string {
+  return fmt(Number(track?.duration_ms) || 0);
+}
+
+function trackTitle(drive: CdDrive | null, meta: CdMetadata | null, index: number): string {
+  const track = drive?.tracks[index];
+  if (!track) return `Track ${index + 1}`;
+  const tm = meta?.found ? meta.tracks[String(track.number)] : null;
+  return tm?.title || track.title || `Track ${track.number}`;
+}
+
+function currentMeta(state: CdState): CdMetadata | null {
+  const drive = state.activeDrive;
+  if (!drive) return null;
+  return state.metadata?.disc_id === drive.disc_id ? state.metadata : null;
+}
+
+function renderQueue(state: CdState): void {
+  const list = document.getElementById("cdp-queue-list");
+  if (!list) return;
+  const drive = state.activeDrive;
+  const meta = currentMeta(state);
+  const fileQueue = state.fileQueueActive ? state.fileQueue : [];
+  const key = [
+    fileQueue.length,
+    fileQueue[0]?.file_path || "",
+    fileQueue.map((file: any) => file.cover_art_path || "").join("|"),
+    state.fileQueueActive ? 1 : 0,
+    drive?.disc_id || "",
+    drive?.tracks.length || 0,
+    meta?.found ? 1 : 0,
+    meta?.album || "",
+    meta?.cover_url || "",
+    state.currentIndex,
+  ].join("|");
+  if (key === _lastListKey) return;
+  _lastListKey = key;
+
+  if (!fileQueue.length && (!drive || !drive.tracks.length)) {
+    list.innerHTML = `<div class="lmp-empty">No CD tracks loaded</div>`;
+    return;
+  }
+
+  list.innerHTML = (fileQueue.length ? fileQueue : drive!.tracks).map((track: any, index: number) => {
+    const isCurrent = index === state.currentIndex;
+    const title = fileQueue.length ? String(track.title || "") : trackTitle(drive, meta, index);
+    const artist = fileQueue.length
+      ? String(track.artist || "")
+      : (meta?.found ? meta.tracks[String(track.number)]?.artist || meta.artist || "" : "");
+    const duration = fileQueue.length ? Number(track.duration_ms) || 0 : track.duration_ms;
+    const coverUrl = fileQueue.length
+      ? localArtUrl(String(track.cover_art_path || ""))
+      : (meta?.cover_url || state.currentTrack?.cover_url || "");
+    return `
+      <div class="lmp-queue-card cdp-queue-card${isCurrent ? " lmp-current" : ""}" data-cdp-track="${index}">
+        <div class="lmp-cover lmp-cover-sm">
+          ${coverUrl
+            ? `<img class="lmp-cover-img" src="${esc(coverUrl)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="album-icon lmp-cover-icon" style="display:none;"></i>`
+            : `<i class="album-icon lmp-cover-icon"></i>`}
+        </div>
+        <div class="lmp-card-meta">
+          <div class="lmp-card-title">${esc(title)}</div>
+          <div class="lmp-card-artist-row">
+            <span class="lmp-card-artist">${esc(artist)}</span>
+            <span class="lmp-card-duration">${trackDuration({ duration_ms: duration })}</span>
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+
+  const scrollKey = `${fileQueue.length ? "files" : drive?.disc_id || ""}|${state.currentIndex}`;
+  if (scrollKey !== _lastScrollKey && state.currentIndex >= 0) {
+    _lastScrollKey = scrollKey;
+    setTimeout(() => {
+      const current = list.querySelector<HTMLElement>(".cdp-queue-card.lmp-current");
+      const stickyCard = document.querySelector<HTMLElement>("#cd-player-panel .cdp-library-card");
+      const container = document.getElementById("cd-player-panel");
+      if (!current || !stickyCard || !container) return;
+      // Align the current queue row's bottom edge with the sticky Now Playing
+      // card's bottom edge so the row is completely hidden behind it.
+      const currentBottom = current.getBoundingClientRect().bottom;
+      const stickyBottom = stickyCard.getBoundingClientRect().bottom;
+      const target = container.scrollTop + (currentBottom - stickyBottom);
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      container.scrollTo({ top: Math.max(0, Math.min(target, maxScroll)), behavior: "smooth" });
+    }, 100);
+  }
+}
+
+function showPanel(show: boolean): void {
+  const panel = document.getElementById("cd-player-panel");
+  if (!panel) return;
+  if (show === _visible) return;
+  _visible = show;
+  if (show) {
+    panel.style.display = "flex";
+    panel.style.opacity = "0";
+    requestAnimationFrame(() => {
+      panel.style.transition = "opacity 0.2s ease";
+      panel.style.opacity = "1";
+    });
+  } else {
+    panel.style.transition = "opacity 0.2s ease";
+    panel.style.opacity = "0";
+    setTimeout(() => {
+      if (!_visible) panel.style.display = "none";
+    }, 200);
+  }
+}
+
+function render(state: CdState): void {
+  const panel = document.getElementById("cd-player-panel");
+  if (!panel) return;
+  showPanel(state.playerActive);
+
+  const drive = state.activeDrive;
+  const meta = currentMeta(state);
+  const track = state.currentTrack;
+  const album = track?.album || meta?.album || "Audio CD";
+  const artist = track?.artist || meta?.artist || drive?.label || "";
+  const cover = track?.cover_url || meta?.cover_url || "";
+
+  const titleEl = panel.querySelector<HTMLElement>(".lmp-card-title");
+  const artistEl = panel.querySelector<HTMLElement>(".lmp-card-artist");
+  const albumEl = panel.querySelector<HTMLElement>(".lmp-card-album");
+  const timeEl = panel.querySelector<HTMLElement>(".lmp-card-time");
+  if (titleEl) titleEl.textContent = track?.title || album || "Audio CD";
+  if (artistEl) artistEl.textContent = artist || "";
+  if (albumEl) {
+    albumEl.textContent = track?.album || meta?.album || "";
+    albumEl.style.display = albumEl.textContent ? "" : "none";
+  }
+  if (timeEl) timeEl.textContent = fmt(state.positionMs || 0);
+
+  const lyricsBtn = panel.querySelector<HTMLElement>("#cdp-lyrics-toggle");
+  if (lyricsBtn) lyricsBtn.classList.toggle("active", isLyricsVisible());
+
+  const img = panel.querySelector<HTMLImageElement>(".lmp-cover-img");
+  const icon = panel.querySelector<HTMLElement>(".lmp-cover-icon");
+  if (img && icon) {
+    if (cover && cover !== _lastCover) {
+      _lastCover = cover;
+      img.src = cover;
+      img.style.display = "";
+      icon.style.display = "none";
+      img.onerror = () => {
+        img.style.display = "none";
+        icon.style.display = "";
+      };
+    } else if (!cover) {
+      _lastCover = "";
+      img.style.display = "none";
+      icon.style.display = "";
+    }
+  }
+
+  renderQueue(state);
+}
+
+function bind(panel: HTMLElement): void {
+  panel.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("#cdp-lyrics-toggle")) {
+      setLyricsVisible(!isLyricsVisible());
+      render(getCdState());
+      return;
+    }
+    const row = target.closest<HTMLElement>("[data-cdp-track]");
+    if (row?.dataset.cdpTrack != null) {
+      const index = Number(row.dataset.cdpTrack);
+      if (getCdState().fileQueueActive) void playCdFile(index);
+      else void playCd(index);
+    }
+  });
+}
+
+export function mountCdPlayerPanel(): void {
+  if (_mounted) return;
+  const panel = document.getElementById("cd-player-panel");
+  if (!panel) return;
+  _mounted = true;
+  panel.innerHTML = TEMPLATE;
+  bind(panel);
+  applyScrollbar(panel, null, 0, 'aria-scrollbar-main');
+  _unsub = subscribeCd(render);
+  if (bridge.isReady()) {
+    _unwatch = watchCdBridge();
+  } else {
+    document.addEventListener("bridge-ready", () => {
+      _unwatch = watchCdBridge();
+      render(getCdState());
+    }, { once: true });
+  }
+  render(getCdState());
+}

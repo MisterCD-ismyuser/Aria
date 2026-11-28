@@ -1,0 +1,60 @@
+# Core UI (needed to launch the app)
+PyQt6>=6.5
+PyQt6-WebEngine>=6.5
+
+# Linux desktop media controls (MPRIS)
+jeepney>=0.9.0
+
+# Utilities
+ddgs>=9.0
+
+# Audio (needed to load files before AI setup)
+soundfile>=0.12
+numpy>=1.24
+librosa>=0.10
+
+# Vocal separation (Roformer via audio-separator)
+# NOTE: audio-separator pins beartype<0.19 but needs 0.20+ at runtime.
+# Installed separately in install.sh (step 1) with --no-deps to avoid pin conflicts.
+onnxruntime>=1.16
+
+# ASR: Qwen3
+transformers>=4.57
+qwen-asr>=0.0.6
+
+
+# ASR: Parakeet/NeMo
+hydra-core>=1.3
+pytorch-lightning>=2.0
+lightning<=2.4.0,>2.2.1
+lhotse
+sentencepiece
+editdistance
+jiwer>=3.1.0
+kaldi-python-io
+marshmallow
+webdataset
+datasets
+mediapy
+inflect
+sacremoses
+pyloudnorm
+texterrors
+whisper_normalizer
+braceexpand
+num2words
+optuna
+pyannote.core
+pyannote.metrics
+peft
+
+# Note: protobuf>=6.0 is required for onnx compatibility
+# NeMo's pip metadata says ~=5.29.5 but actually works fine with 6.x+
+protobuf>=6.0
+
+# Ebook conversion (replaces Calibre's ebook-convert)
+lxml>=4.9.0
+pdfminer.six>=20221105
+mammoth>=1.6.0
+PyMuPDF>=1.23.0
+Pillow>=9.0.0
