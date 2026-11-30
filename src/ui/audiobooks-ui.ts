@@ -3,6 +3,7 @@ import * as config from '../../config.js';
 import { escHtml, formatDuration, localUrl } from './shared.js';
 import { closeOnOutsideClick } from './modal-helpers.js';
 import { withDoubleClickConfirm } from './confirm-button.ts';
+import { searchWikipedia, loadWikipediaSummary } from './wikipedia.ts';
 import { loadBook, playChapter } from '../../src/player/audiobook-queue-actions.ts';
 
 let _subView = 'grid';
@@ -65,7 +66,7 @@ const EMPTY_STATE = `
     </div>
     <button id="audiobook-scan-btn"
         style="padding:10px 20px; background:var(--accent); border:0; border-radius:6px;
-               color:#fff; cursor:pointer; font-size: calc(14px + var(--font-offset));
+               color:var(--text-main); cursor:pointer; font-size: calc(14px + var(--font-offset));
                font-weight:500; font-family:inherit;">
         <i class="fas fa-folder-open"></i> Add Audiobook Folder
     </button>
@@ -122,8 +123,6 @@ function render(section: HTMLElement) {
     import('../ui/scrollbar.js').then(m => m.applyScrollbar(wrap, null, 0, 'aria-scrollbar-main'));
     if (_subView === 'book' && _currentBookId) {
         renderBookDetail(wrap);
-    } else if (_subView === 'reader' && _currentBookId) {
-        renderReader(wrap);
     } else {
         renderGrid(wrap);
     }
@@ -211,9 +210,8 @@ async function renderGrid(host: HTMLElement) {
             scanBtn.addEventListener('click', () => {
                 document.getElementById('settings-modal')!.style.display = 'flex';
                 document.dispatchEvent(new Event('open-settings'));
-                // Navigate to Library tab
-                const libraryTab = document.querySelector('.settings-tab[data-tab="library"]') as HTMLElement;
-                if (libraryTab) libraryTab.click();
+                const audiobooksTab = document.querySelector('.settings-tab[data-tab="audiobooks"]') as HTMLElement;
+                if (audiobooksTab) audiobooksTab.click();
             });
         }
         return;
@@ -298,6 +296,15 @@ async function renderGrid(host: HTMLElement) {
                 const countEl = document.getElementById('audiobook-count');
                 if (countEl) countEl.textContent = `${filtered.length} book${filtered.length !== 1 ? 's' : ''}`;
             }, 200);
+        });
+    }
+
+    if (_savedScrollTop > 0) {
+        const scrollTop = _savedScrollTop;
+        _savedScrollTop = 0;
+        requestAnimationFrame(() => {
+            const lc = document.getElementById('library-content');
+            if (lc) lc.scrollTop = scrollTop;
         });
     }
 }
@@ -542,7 +549,7 @@ async function renderBookDetail(host: HTMLElement) {
 
             <!-- Text Content (z-index:1 above overlay) -->
             <div style="position:relative; z-index:1; padding:32px 48px; width:100%;">
-                <div style="font-size: calc(36px + var(--font-offset)); font-weight:800; color:#fff;
+                <div style="font-size: calc(36px + var(--font-offset)); font-weight:800; color:var(--text-main);
                             text-shadow:var(--text-shadow);
                             margin-bottom:8px;">
                     ${escHtml(book.title)}
@@ -571,7 +578,7 @@ async function renderBookDetail(host: HTMLElement) {
             <button id="ab-play-now"
                 style="display:flex; align-items:center; gap:6px;
                        padding:10px 20px; background:var(--accent); border:0;
-                       border-radius:6px; color:#fff; cursor:pointer;
+                       border-radius:6px; color:var(--text-main); cursor:pointer;
                        font-size: calc(14px + var(--font-offset));
                        font-weight:500; font-family:inherit; max-width:100%;">
                 <i class="fas fa-play"></i>
@@ -799,9 +806,6 @@ function buildChapterRow(chapter: any, book: any, index: number): HTMLElement {
     const pct = chapter.progress_completed
         ? 100
         : (chapter.duration_ms ? Math.min(100, ((chapter.progress_ms || 0) / chapter.duration_ms) * 100) : 0);
-    const transIcon = chapter.has_transcription
-        ? '<i class="fas fa-file-alt" style="color:var(--accent); margin-left:6px; font-size:calc(11px + var(--font-offset));" title="Transcribed"></i>'
-        : '';
     const checkIcon = chapter.progress_completed
         ? '<i class="fas fa-check ab-chapter-check" title="Completed"></i>'
         : '';
@@ -813,7 +817,7 @@ function buildChapterRow(chapter: any, book: any, index: number): HTMLElement {
             <div class="play-overlay"><i class="fas fa-play" style="margin-left:2px;"></i></div>
         </div>
         <div class="ab-chapter-main">
-            <span class="artist-song-title" title="${escHtml(chapter.title)}">${checkIcon}${escHtml(chapter.title)}${transIcon}</span>
+            <span class="artist-song-title" title="${escHtml(chapter.title)}">${checkIcon}${escHtml(chapter.title)}</span>
             <div class="ab-chapter-progress"><div class="ab-chapter-fill" style="width:${pct}%"></div></div>
         </div>
         <span class="artist-song-dur">${dur}</span>
@@ -879,135 +883,6 @@ function setupChapterLiveProgress(bookId: number): void {
                 if (fill) fill.style.width = (dur > 0 ? Math.min(100, (pos / dur) * 100) : 0) + '%';
             }
         });
-    });
-}
-
-// ── Reader View ───────────────────────────────────────────────────
-
-async function renderReader(host: HTMLElement) {
-    let book: any = null;
-    try {
-        const raw = await bridge.getAudiobook(_currentBookId);
-        book = JSON.parse(raw || 'null');
-    } catch (_) {}
-
-    if (!book) {
-        _subView = 'grid';
-        render(document.getElementById('section-audiobooks')!);
-        return;
-    }
-
-    const chapters = book.chapters || [];
-    let firstChapterWithText: any = null;
-    let firstTranscription = '';
-
-    // Find first chapter with transcription
-    for (const ch of chapters) {
-        if (ch.has_transcription) {
-            firstChapterWithText = ch;
-            try {
-                const raw = await bridge.getChapterTranscription(ch.id);
-                const trans = JSON.parse(raw || 'null');
-                if (trans && trans.content) {
-                    firstTranscription = trans.content;
-                    break;
-                }
-            } catch (_) {}
-        }
-    }
-
-    host.innerHTML = `
-        <!-- Header -->
-        <div style="display:flex; align-items:center; gap:12px; margin-bottom:20px; padding-bottom:12px; border-bottom:1px solid var(--border);">
-            <button id="reader-back"
-                style="background:none; border:none; color:var(--accent); cursor:pointer;
-                       font-size: calc(15px + var(--font-offset)); padding:0;
-                       display:flex; align-items:center; gap:4px;
-                       text-shadow: var(--text-shadow);">
-                <i class="fas fa-chevron-left"></i> Back
-            </button>
-            <div style="flex:1; min-width:0;">
-                <div style="font-size: calc(18px + var(--font-offset)); font-weight:600; color:var(--text-main);
-                            white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    ${escHtml(book.title)}
-                </div>
-                <div style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted);">
-                    ${escHtml(book.author || 'Unknown Author')}
-                </div>
-            </div>
-        </div>
-
-        <div style="display:flex; gap:20px; height:calc(100% - 70px);">
-            <!-- Chapter Sidebar -->
-            <div id="reader-chapter-list" style="width:240px; flex-shrink:0; overflow-y:auto; padding-right:8px;">
-                <div style="font-size: calc(14px + var(--font-offset)); font-weight:600; color:var(--text-main); margin-bottom:12px;">
-                    Chapters
-                </div>
-            </div>
-
-            <!-- Content Area -->
-            <div id="reader-content" style="flex:1; overflow-y:auto; padding:0 16px;">
-                <div id="reader-text" style="font-size: calc(16px + var(--font-offset)); line-height:1.8; color:var(--text-main); white-space:pre-wrap;">
-                    ${firstTranscription ? escHtml(firstTranscription) : '<span style="color:var(--text-muted);">No transcription available for this chapter.</span>'}
-                </div>
-            </div>
-        </div>
-    `;
-
-    // Render chapter list
-    const chapterList = document.getElementById('reader-chapter-list');
-    if (chapterList) {
-        for (const ch of chapters) {
-            const item = document.createElement('div');
-            item.className = 'reader-chapter-item';
-            item.style.cssText = `padding:8px 10px; border-radius:6px; cursor:pointer; margin-bottom:2px;
-                font-size: calc(13px + var(--font-offset)); color:var(--text-muted);
-                transition: background 0.15s;`;
-            if (ch.id === firstChapterWithText?.id) {
-                item.style.background = 'var(--bg-panel-hover)';
-                item.style.color = 'var(--text-main)';
-            }
-            item.innerHTML = `
-                <div style="font-weight:500;">${escHtml(ch.title)}</div>
-                <div style="font-size:calc(11px + var(--font-offset)); opacity:0.7;">
-                    ${ch.has_transcription ? '<i class="fas fa-check-circle" style="color:var(--accent);"></i> Transcribed' : 'No text'}
-                </div>
-            `;
-            item.addEventListener('click', async () => {
-                // Update active state
-                chapterList.querySelectorAll('.reader-chapter-item').forEach((el: any) => {
-                    el.style.background = '';
-                    el.style.color = 'var(--text-muted)';
-                });
-                item.style.background = 'var(--bg-panel-hover)';
-                item.style.color = 'var(--text-main)';
-
-                // Load transcription
-                const textEl = document.getElementById('reader-text');
-                if (textEl) {
-                    if (ch.has_transcription) {
-                        try {
-                            const raw = await bridge.getChapterTranscription(ch.id);
-                            const trans = JSON.parse(raw || 'null');
-                            textEl.textContent = trans?.content || 'No transcription content.';
-                        } catch (_) {
-                            textEl.textContent = 'Failed to load transcription.';
-                        }
-                    } else {
-                        textEl.textContent = 'No transcription available for this chapter.';
-                    }
-                }
-            });
-            chapterList.appendChild(item);
-        }
-        applyScrollbar(chapterList, null, 0, 'aria-scrollbar-main');
-    }
-
-    // Back button
-    document.getElementById('reader-back')?.addEventListener('click', () => {
-        _subView = 'book';
-        const section = document.getElementById('section-audiobooks');
-        if (section) render(section);
     });
 }
 
@@ -1123,51 +998,35 @@ function wireAudiobookEditModal(host: HTMLElement, book: any) {
         resultsDiv.style.display = 'block';
         resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">Searching...</div>';
 
-        try {
-            const raw: any = bridge.wikipediaSearch(query);
-            const json = raw && typeof raw.then === 'function' ? await raw : raw;
-            const data = JSON.parse(json || '[]');
-            if (!data || data.length < 2 || !data[1].length) {
-                resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">No results found</div>';
-                return;
-            }
-            const [_, titles, snippets, urls] = data as [string, string[], string[], string[]];
-            resultsDiv.innerHTML = titles.map((title: string, i: number) => `
-                <div class="wiki-result-item" data-url="${encodeURI(urls[i])}" data-title="${title.replace(/"/g, '&quot;')}" style="padding:8px 10px; border-radius:4px; cursor:pointer; margin-bottom:2px;"
-                     onmouseenter="this.style.background='var(--bg-panel-hover)'" onmouseleave="this.style.background='transparent'">
-                    <div style="font-size: calc(13px + var(--font-offset)); font-weight:600; color:var(--accent);">${title}</div>
-                    <div style="font-size: calc(11px + var(--font-offset)); color:var(--text-muted); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${snippets[i] || ''}</div>
-                </div>
-            `).join('');
-            wireWikiResults();
-        } catch (_) {
-            resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">Search failed</div>';
+        const results = await searchWikipedia(query, 'en');
+        if (!results.length) {
+            resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">No results found</div>';
+            return;
         }
-    });
-
-    function wireWikiResults() {
-        const resultsDiv = document.getElementById('audiobook-edit-wiki-results');
-        if (!resultsDiv) return;
+        resultsDiv.innerHTML = results.map(r => `
+            <div class="wiki-result-item" data-title="${escHtml(r.title).replace(/"/g, '&quot;')}" data-lang="${escHtml(r.lang)}" style="padding:8px 10px; border-radius:4px; cursor:pointer; margin-bottom:2px;"
+                 onmouseenter="this.style.background='var(--bg-panel-hover)'" onmouseleave="this.style.background='transparent'">
+                <div style="font-size: calc(13px + var(--font-offset)); font-weight:600; color:var(--accent);">${escHtml(r.title)}</div>
+                <div style="font-size: calc(11px + var(--font-offset)); color:var(--text-muted); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml((r.snippet || '').replace(/<[^>]*>/g, ''))}</div>
+            </div>
+        `).join('');
         resultsDiv.querySelectorAll('.wiki-result-item').forEach(item => {
             item.addEventListener('click', async () => {
                 const title = item.getAttribute('data-title');
+                const lang = item.getAttribute('data-lang') || 'en';
                 if (!title) return;
                 resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">Loading...</div>';
-                try {
-                    const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
-                    const resp = await fetch(url);
-                    if (!resp.ok) throw new Error('Not found');
-                    const pageData = await resp.json();
-                    const extract = pageData.extract || '';
-                    const descTextarea = document.getElementById('audiobook-edit-description') as HTMLTextAreaElement;
-                    if (descTextarea) descTextarea.value = extract;
-                    resultsDiv.innerHTML = `<div style="font-size: calc(12px + var(--font-offset)); color:var(--accent); padding:8px;">✓ Description loaded from "${title}"</div>`;
-                } catch (_) {
+                const summary = await loadWikipediaSummary(title, lang);
+                if (!summary) {
                     resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">Failed to load description</div>';
+                    return;
                 }
+                const descTextarea = document.getElementById('audiobook-edit-description') as HTMLTextAreaElement;
+                if (descTextarea) descTextarea.value = summary.extract;
+                resultsDiv.innerHTML = `<div style="font-size: calc(12px + var(--font-offset)); color:var(--accent); padding:8px;">✓ Description loaded from "${escHtml(summary.title)}"</div>`;
             });
         });
-    }
+    });
 
     // Helper: pick a cover from a URL - download to audiobook folder, then preview
     async function pickCoverFromUrl(url: string) {

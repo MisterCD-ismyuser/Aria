@@ -24,7 +24,9 @@ import {
   ejectCd,
   lookupCd,
   playCd,
+  playCdFileOnly,
   playCdFiles,
+  playCdTrackOnly,
   refreshCd,
   selectCdDrive,
   watchCdBridge,
@@ -50,6 +52,8 @@ let _dataScanRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let _dataScanUnwatch: (() => void) | null = null;
 let _dataCoversUnwatch: (() => void) | null = null;
 let _dataScanHooked = false;
+let _dataDragFrom = -1;
+let _dataDragTo = -1;
 
 const TEMPLATE = `
 <div class="cd-page">
@@ -323,7 +327,7 @@ function playDataFiles(files: any[], startIndex = 0): void {
 
 function renderDataTrackTable(files: any[]): string {
   const rows = files.map((file, index) => `
-    <tr data-cd-data-index="${index}" title="Play ${esc(file.title || file.name || "")}">
+    <tr data-cd-data-index="${index}" draggable="true" title="Double-click to play ${esc(file.title || file.name || "")}">
       <td class="cd-track-number">${index + 1}</td>
       <td class="cd-track-title">${esc(file.title || file.name || "")}</td>
       <td class="cd-track-artist-cell">${esc(file.artist || "")}</td>
@@ -348,7 +352,7 @@ function renderTrackTable(drive: CdDrive, meta: CdMetadata | null): string {
     const title = trackMeta?.title || t.title || `Track ${t.number}`;
     const artist = trackMeta?.artist || meta?.artist || "";
     return `
-    <tr data-cd-track-index="${index}" title="Play track ${t.number}">
+    <tr data-cd-track-index="${index}" title="Double-click to play track ${t.number}">
       <td class="cd-track-number">${t.number}</td>
       <td class="cd-track-title">${esc(title)}</td>
       <td class="cd-track-artist-cell">${esc(artist)}</td>
@@ -469,6 +473,7 @@ function renderDiscBody(state: CdState): void {
               ${total ? `<span>${formatDuration(total)}</span>` : ""}
               ${size ? `<span>${size}</span>` : ""}
             </div>
+            <p class="cd-disc-hint">Double-click a track to add it to the play queue.</p>
             ${metaStatus}
             ${meta && !meta.found && meta.error ? `<button class="btn cd-meta-retry" data-cd-action="lookup"><i class="fas fa-globe"></i> Look up again</button>` : ""}
           </div>
@@ -503,7 +508,7 @@ function renderDiscBody(state: CdState): void {
               <div class="cd-disc-facts cd-disc-stats">
                 <span>${files.length} audio file${files.length === 1 ? "" : "s"}</span>
               </div>
-              <p class="cd-disc-hint">Playback uses the library player and queue.</p>
+              <p class="cd-disc-hint">Double-click a track to play it. Drag tracks to change the play order.</p>
             </div>
             <div class="cd-disc-actions cd-disc-actions-simple">
               <button class="btn btn-primary" data-cd-action="play-data-all"><i class="fas fa-play"></i> Play All</button>
@@ -642,6 +647,85 @@ function applyPendingBurnQueue(): void {
   flushCdBurnQueue();
 }
 
+function selectCdRow(row: HTMLElement): void {
+  document.querySelectorAll<HTMLElement>("#cd-disc-body tr.cd-row-selected")
+    .forEach((el) => el.classList.remove("cd-row-selected"));
+  row.classList.add("cd-row-selected");
+}
+
+function clearDataDragMarks(): void {
+  document.querySelectorAll<HTMLElement>(".cd-track-table tbody tr.cd-row-drag-over")
+    .forEach((el) => el.classList.remove("cd-row-drag-over"));
+}
+
+function onDataDragStart(event: DragEvent): void {
+  const target = event.target as HTMLElement;
+  const row = target.closest<HTMLElement>("[data-cd-data-index]");
+  if (!row || !Array.isArray(_dataScan?.files)) return;
+  _dataDragFrom = Number(row.dataset.cdDataIndex);
+  _dataDragTo = -1;
+  row.classList.add("cd-row-dragging");
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", "cd-data-reorder");
+  }
+}
+
+function onDataDragOver(event: DragEvent): void {
+  if (_dataDragFrom < 0) return;
+  const target = event.target as HTMLElement;
+  const row = target.closest<HTMLElement>("[data-cd-data-index]");
+  if (!row) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  clearDataDragMarks();
+  row.classList.add("cd-row-drag-over");
+  _dataDragTo = Number(row.dataset.cdDataIndex);
+}
+
+function onDataDrop(event: DragEvent): void {
+  if (_dataDragFrom < 0) return;
+  event.preventDefault();
+  const files = _dataScan?.files;
+  const from = _dataDragFrom;
+  const to = _dataDragTo;
+  clearDataDragMarks();
+  document.querySelectorAll<HTMLElement>(".cd-track-table tbody tr.cd-row-dragging")
+    .forEach((el) => el.classList.remove("cd-row-dragging"));
+  _dataDragFrom = -1;
+  _dataDragTo = -1;
+  if (!Array.isArray(files) || from < 0 || to < 0 || from === to) return;
+  const [moved] = files.splice(from, 1);
+  files.splice(to, 0, moved);
+  _lastRenderKey = "";
+  render();
+}
+
+function onDataDragEnd(): void {
+  clearDataDragMarks();
+  document.querySelectorAll<HTMLElement>(".cd-track-table tbody tr.cd-row-dragging")
+    .forEach((el) => el.classList.remove("cd-row-dragging"));
+  _dataDragFrom = -1;
+  _dataDragTo = -1;
+}
+
+function onDoubleClick(event: Event): void {
+  const target = event.target as HTMLElement;
+  const dataRow = target.closest<HTMLElement>("[data-cd-data-index]");
+  if (dataRow?.dataset.cdDataIndex != null) {
+    selectCdRow(dataRow);
+    const files: any[] = _dataScan?.files || [];
+    const file = files[Number(dataRow.dataset.cdDataIndex)];
+    if (file) void playCdFileOnly(file, _dataScan?.mount_point || "");
+    return;
+  }
+  const trackRow = target.closest<HTMLElement>("[data-cd-track-index]");
+  if (trackRow?.dataset.cdTrackIndex != null) {
+    selectCdRow(trackRow);
+    void playCdTrackOnly(Number(trackRow.dataset.cdTrackIndex));
+  }
+}
+
 function onClick(event: Event): void {
   const target = event.target as HTMLElement;
   const burnTab = target.closest<HTMLElement>("[data-cd-burn-tab]");
@@ -656,17 +740,16 @@ function onClick(event: Event): void {
   }
   const dataRow = target.closest<HTMLElement>("[data-cd-data-index]");
   if (dataRow?.dataset.cdDataIndex != null) {
-    playDataFiles(_dataScan?.files || [], Number(dataRow.dataset.cdDataIndex));
+    selectCdRow(dataRow);
+    return;
+  }
+  const trackRow = target.closest<HTMLElement>("[data-cd-track-index]");
+  if (trackRow?.dataset.cdTrackIndex != null) {
+    selectCdRow(trackRow);
     return;
   }
   const actionBtn = target.closest<HTMLElement>("[data-cd-action]");
-  if (!actionBtn) {
-    const row = target.closest<HTMLElement>("[data-cd-track-index]");
-    if (row?.dataset.cdTrackIndex != null) {
-      void playCd(Number(row.dataset.cdTrackIndex));
-    }
-    return;
-  }
+  if (!actionBtn) return;
   if (actionBtn.dataset.cdAction === "play-data-all") {
     playDataFiles(_dataScan?.files || [], 0);
     return;
@@ -735,6 +818,11 @@ export function mountDiscs(): void {
   _mounted = true;
   section.innerHTML = TEMPLATE;
   section.addEventListener("click", onClick);
+  section.addEventListener("dblclick", onDoubleClick);
+  section.addEventListener("dragstart", onDataDragStart);
+  section.addEventListener("dragover", onDataDragOver);
+  section.addEventListener("drop", onDataDrop);
+  section.addEventListener("dragend", onDataDragEnd);
   section.addEventListener("change", onChange as EventListener);
   hookDataScan();
   _unsub = subscribeCd(onStateChange);

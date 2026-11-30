@@ -11,7 +11,6 @@ export interface AudiobookChapter {
     file_path: string;
     duration_ms: number;
     start_ms: number;
-    has_transcription: number;
     progress_ms?: number;
     progress_completed?: boolean;
 }

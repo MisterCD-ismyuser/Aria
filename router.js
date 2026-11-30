@@ -170,6 +170,15 @@ _onLeave['/tracks'] = () => {
     pauseTracksView();
 };
 
+_onLeave['/audiobooks'] = () => {
+    import('./src/ui/book-reader.ts').then(async (reader) => {
+        const bookId = reader.leaveBookReader();
+        if (!bookId) return;
+        const ui = await import('./src/ui/audiobooks-ui.ts');
+        ui.showBookDetail(bookId);
+    }).catch(() => {});
+};
+
 _onLeave['/visualizer'] = () => {
     import('./src/ui/visualizer.ts').then(m => m.destroyVisualizerPage());
 };

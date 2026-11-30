@@ -80,7 +80,7 @@ def unmount_disc(device: str) -> bool:
 
 def _natural_key(value: str):
     return tuple(
-        int(part) if part.isdigit() else part.casefold()
+        (True, int(part)) if part.isdigit() else (False, part.casefold())
         for part in re.split(r"(\d+)", value)
         if part != ""
     )

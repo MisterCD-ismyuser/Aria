@@ -577,7 +577,7 @@ export function onRouteChange(route: string): void {
     _location = config.get('lyrics_panel_location', 'right') as Location;
 
     // Auto-switch: entering visualizer with right panel + setting enabled
-    if (_isVisualizer && !wasVisualizer && _location === 'right' && _visible && config.get('auto_overlay_in_viz', false)) {
+    if (_isVisualizer && !wasVisualizer && _location === 'right' && _visible && config.get('auto_overlay_in_viz', true)) {
       _savedLocation = _location;
       _location = 'bottom';
       hidePanel(true);
@@ -586,7 +586,7 @@ export function onRouteChange(route: string): void {
     }
 
     // Auto-switch: leaving visualizer - restore original location
-    if (!_isVisualizer && wasVisualizer && config.get('auto_overlay_in_viz', false)) {
+    if (!_isVisualizer && wasVisualizer && config.get('auto_overlay_in_viz', true)) {
       const restore = _savedLocation || 'right';
       _savedLocation = null;
       if (_visible) {
@@ -678,7 +678,7 @@ export function setLyricsVisible(visible: boolean): void {
     return;
   }
   // Auto-overlay: move to overlay when showing, hide overlay when hiding
-  if (_isVisualizer && config.get('auto_overlay_in_viz', false)) {
+  if (_isVisualizer && config.get('auto_overlay_in_viz', true)) {
     if (visible) {
       if (_location !== 'bottom') {
         setLyricsLocation('bottom');
@@ -1633,8 +1633,17 @@ function removePanel(): void {
 
 // ── Internal: Visibility ──────────────────────────────────────────────
 
+function radioBlocksLyrics(): boolean {
+  return !_isEditor && document.body.classList.contains('radio-active');
+}
+
 function applyVisibility(): void {
   if (!_panelEl) return;
+  if (radioBlocksLyrics()) {
+    hidePanel();
+    hideVizOverlay();
+    return;
+  }
   if (_isEditor || _visible) {
     showPanel();
   } else {
@@ -1657,7 +1666,7 @@ function onAudiobookStateChange(s: any): void {
 }
 
 function showPanel(): void {
-  if (!_panelEl) return;
+  if (!_panelEl || radioBlocksLyrics()) return;
   // Sync the location arrow
   const locBtn = _panelEl.querySelector<HTMLElement>('.lyrics-panel-location-btn');
   if (locBtn) updateLocationArrow(locBtn);

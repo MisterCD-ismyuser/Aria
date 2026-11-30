@@ -74,6 +74,16 @@ export function playCdFileIndex(index) {
     return window.bridge.cd_play_file_index(index || 0);
 }
 
+export function reorderCdFiles(tracksJson, index) {
+    if (!isReady() || !window.bridge.cd_reorder_files) return false;
+    return window.bridge.cd_reorder_files(tracksJson || '[]', index || 0);
+}
+
+export function reorderCdTracks(tracksJson, index) {
+    if (!isReady() || !window.bridge.cd_reorder_tracks) return false;
+    return window.bridge.cd_reorder_tracks(tracksJson || '[]', index || 0);
+}
+
 export function updateCdFileCovers(coversJson) {
     if (!isReady() || !window.bridge.cd_update_file_covers) return false;
     return window.bridge.cd_update_file_covers(coversJson || '{}');
@@ -810,11 +820,6 @@ export async function removeFolderAudiobooks(folderPath) {
     try { return await window.bridge.remove_folder_audiobooks(folderPath); } catch (_) { return 0; }
 }
 
-export async function getChapterTranscription(chapterId) {
-    if (!isReady()) return 'null';
-    try { return await window.bridge.get_chapter_transcription(chapterId); } catch (_) { return 'null'; }
-}
-
 export function setAudiobookFolders(foldersJson) {
     if (!isReady()) return;
     try { window.bridge.set_audiobook_folders(foldersJson); } catch (_) {}
@@ -1494,9 +1499,19 @@ export function setArtistData(artistName, imageUrl = '', bio = '') {
     })); } catch (_) { return '{}'; }
 }
 
-export function wikipediaSearch(query) {
+export function wikipediaSearch(query, lang = 'en') {
     if (!isReady()) return '[]';
-    try { return window.bridge.wikipedia_search(query); } catch (_) { return '[]'; }
+    try { return window.bridge.wikipedia_search(query, lang); } catch (_) { return '[]'; }
+}
+
+export async function clipboardReadText() {
+    if (!isReady()) return '';
+    try { return await window.bridge.clipboard_read_text(); } catch (_) { return ''; }
+}
+
+export function clipboardWriteText(text) {
+    if (!isReady()) return;
+    try { window.bridge.clipboard_write_text(String(text ?? '')); } catch (_) {}
 }
 
 export function pickArtistImage() {
@@ -1768,9 +1783,9 @@ export function saveCustomEqPresets(presets) {
     return window.bridge.save_custom_eq_presets(JSON.stringify(presets)) || '{}';
 }
 
-export async function wikipediaExtract(title) {
+export async function wikipediaExtract(title, lang = 'en') {
     if (!isReady()) return 'null';
-    try { return await window.bridge.wikipedia_extract(title); } catch (_) { return 'null'; }
+    try { return await window.bridge.wikipedia_extract(title, lang); } catch (_) { return 'null'; }
 }
 
 export async function saveWikiDescription(bookId, text, url) {

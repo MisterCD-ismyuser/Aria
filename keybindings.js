@@ -9,6 +9,8 @@ export const DEFAULT_BINDINGS = {
   mute: 'm',
   seek_back: 'ArrowLeft',
   seek_forward: 'ArrowRight',
+  prev_track: 'mod+ArrowLeft',
+  next_track: 'mod+ArrowRight',
   volume_up: 'mod+ArrowUp',
   volume_down: 'mod+ArrowDown',
   cycle_repeat: 'r',
@@ -41,6 +43,8 @@ export const ACTION_LABELS = {
   mute: 'Mute / Unmute',
   seek_back: 'Seek Back',
   seek_forward: 'Seek Forward',
+  prev_track: 'Previous Track',
+  next_track: 'Next Track',
   volume_up: 'Volume Up',
   volume_down: 'Volume Down',
   cycle_repeat: 'Cycle Repeat Mode',
@@ -70,6 +74,7 @@ export const ACTION_LABELS = {
 export const ACTION_CATEGORIES = {
   play_pause: 'playback', stop: 'playback', mute: 'playback',
   seek_back: 'playback', seek_forward: 'playback',
+  prev_track: 'playback', next_track: 'playback',
   volume_up: 'playback', volume_down: 'playback',
   cycle_repeat: 'playback', fullscreen: 'playback',
 
@@ -137,16 +142,24 @@ export function formatCombo(combo) {
     .replace(/alt/gi, 'Alt')
     .replace(/\b(\w)/g, (m) => m.toUpperCase())
     .replace(/\+/g, ' + ')
-    .replace(/Arrow Left/g, '←')
-    .replace(/Arrow Right/g, '→')
-    .replace(/Arrow Up/g, '↑')
-    .replace(/Arrow Down/g, '↓')
-    .replace(/Page Up/g, 'PgUp')
-    .replace(/Page Down/g, 'PgDn');
+    .replace(/ArrowLeft/g, '←')
+    .replace(/ArrowRight/g, '→')
+    .replace(/ArrowUp/g, '↑')
+    .replace(/ArrowDown/g, '↓')
+    .replace(/PageUp/g, 'PgUp')
+    .replace(/PageDown/g, 'PgDn');
 }
 
 // Actions that no longer have keybindings (accessible via buttons only).
 export const REMOVED_BINDINGS = new Set(['load_audio', 'load_lyrics', 'auto_time']);
+
+// A previous build briefly bound short-seek to Ctrl+Arrow. Those combos now
+// belong to Previous/Next Track, so move any saved seek bindings back to the
+// plain arrow keys while leaving real customizations alone.
+const LEGACY_MOD_SEEK = {
+  seek_back: 'mod+ArrowLeft',
+  seek_forward: 'mod+ArrowRight',
+};
 
 // Load bindings from config (fall back to defaults)
 export function loadBindings() {
@@ -154,6 +167,9 @@ export function loadBindings() {
     const saved = config.get('keybindings');
     if (saved) {
       const filtered = Object.fromEntries(Object.entries(saved).filter(([k]) => !REMOVED_BINDINGS.has(k)));
+      for (const [action, legacy] of Object.entries(LEGACY_MOD_SEEK)) {
+        if (filtered[action] === legacy) filtered[action] = DEFAULT_BINDINGS[action];
+      }
       _bindings = { ...DEFAULT_BINDINGS, ...filtered };
     }
   } catch (e) {

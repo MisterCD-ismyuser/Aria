@@ -455,7 +455,7 @@ class LyricsEditorWindow(QMainWindow):
         audiobook_progress.init_table()
 
         # ── Initialize audiobook tables (created by init_db) ──
-        # Audiobook scanner and transcriber are lazy-loaded when needed
+        # The audiobook scanner is lazy-loaded when needed.
 
         # ── Back up all app data on startup if stale ──
         try:
@@ -599,7 +599,10 @@ class LyricsEditorWindow(QMainWindow):
     def activate_instance(self) -> None:
         """Bring the primary window forward without disturbing its state."""
         try:
-            self.showNormal()
+            if self.isMinimized():
+                self.showNormal()
+            elif not self.isVisible():
+                self.show()
             self.raise_()
             self.activateWindow()
         except Exception:

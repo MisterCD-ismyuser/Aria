@@ -15,12 +15,16 @@ import {
   getCdState,
   selectCdDevice,
   clearCdFileQueue,
+  clearCdTrackQueue,
+  moveCdFileInQueue,
+  moveCdTrackInQueue,
   setCdError,
   setCdFileQueue,
   setCdLoading,
   setCdMetadataLoading,
   setCdRepeatState,
   setCdShuffleState,
+  setCdTrackQueue,
   setCdVolumeState,
 } from "./cd-store.js";
 
@@ -80,6 +84,7 @@ function cdFileTrack(index: number, file: any): any {
 export async function playCdFiles(files: any[], index = 0): Promise<void> {
   const queue = (files || []).map((file, i) => cdFileTrack(i, file)).filter((file) => file.file_path);
   if (!queue.length) return;
+  clearCdTrackQueue();
   const safeIndex = Math.max(0, Math.min(Number(index) || 0, queue.length - 1));
   setCdFileQueue(queue);
   const file = queue[safeIndex];
@@ -114,6 +119,10 @@ export async function playCdFiles(files: any[], index = 0): Promise<void> {
 export async function playCdFile(index: number): Promise<void> {
   const state = getCdState();
   if (!state.fileQueueActive || index < 0 || index >= state.fileQueue.length) return;
+  if (!state.playerActive) {
+    await playCdFiles(state.fileQueue, index);
+    return;
+  }
   const file = state.fileQueue[index];
   applyCdTrack({
     index,
@@ -136,6 +145,53 @@ export async function playCdFile(index: number): Promise<void> {
     if (!ok) applyCdPlayerState("stopped");
   } catch (_) {
     applyCdPlayerState("stopped");
+  }
+}
+
+/** Play a single file from a mounted data disc without replacing the play
+ *  panel with the rest of the disc. The existing disc queue is preserved so
+ *  double-clicking more tracks builds up a reorderable playlist. */
+export async function playCdFileOnly(file: any, mountPoint = ""): Promise<void> {
+  const entry = cdFileTrack(0, file);
+  if (!entry.file_path) return;
+  const state = getCdState();
+  const root = String(mountPoint || "").replace(/\/+$/, "");
+  const queue = (state.fileQueueActive ? state.fileQueue : []).filter(
+    (item) => !root || item.file_path === entry.file_path || item.file_path.startsWith(root + "/"),
+  );
+  let index = queue.findIndex((item) => item.file_path === entry.file_path);
+  if (index < 0) {
+    queue.push(entry);
+    index = queue.length - 1;
+  }
+  await playCdFiles(queue, index);
+}
+
+/** Drag-reorder the mounted-file queue and keep Python's playback order in
+ *  sync so Next/Prev follow the new arrangement. */
+export function reorderCdFileQueue(fromIndex: number, toIndex: number): void {
+  const state = getCdState();
+  if (!state.fileQueueActive) return;
+  if (fromIndex === toIndex) return;
+  if (fromIndex < 0 || fromIndex >= state.fileQueue.length) return;
+  if (toIndex < 0 || toIndex >= state.fileQueue.length) return;
+  moveCdFileInQueue(fromIndex, toIndex);
+  const next = getCdState();
+  if (bridge.isReady()) {
+    bridge.reorderCdFiles(JSON.stringify(next.fileQueue), next.currentIndex);
+  }
+}
+
+export function reorderCdTrackQueue(fromIndex: number, toIndex: number): void {
+  const state = getCdState();
+  if (!state.trackQueueActive) return;
+  if (fromIndex === toIndex) return;
+  if (fromIndex < 0 || fromIndex >= state.trackQueue.length) return;
+  if (toIndex < 0 || toIndex >= state.trackQueue.length) return;
+  moveCdTrackInQueue(fromIndex, toIndex);
+  const next = getCdState();
+  if (bridge.isReady()) {
+    bridge.reorderCdTracks(JSON.stringify(next.trackQueue), next.currentIndex);
   }
 }
 
@@ -198,12 +254,7 @@ export async function browseCdDevice(): Promise<void> {
   }
 }
 
-export async function playCd(index = 0): Promise<void> {
-  clearCdFileQueue();
-  const state = getCdState();
-  const drive = state.activeDrive;
-  if (!drive || !drive.tracks.length) return;
-
+async function stopOtherPlayback(): Promise<void> {
   if (document.body.classList.contains("radio-active")) {
     try {
       const { stopRadio } = await import("../ui/radio-browser.ts");
@@ -217,16 +268,14 @@ export async function playCd(index = 0): Promise<void> {
       await actions.stopAudiobook();
     }
   } catch (_) {}
+}
 
-  const meta =
-    state.metadata && state.metadata.disc_id === drive.disc_id
-      ? state.metadata
-      : null;
-  const safeIndex = Math.max(0, Math.min(index, drive.tracks.length - 1));
-  const track = drive.tracks[safeIndex];
-  const trackMeta = meta?.found
-    ? meta.tracks[String(track.number)]
-    : null;
+async function startCdTracks(drive: any, tracks: any[], index: number, meta: any): Promise<void> {
+  if (!drive || !tracks.length) return;
+  await stopOtherPlayback();
+  const safeIndex = Math.max(0, Math.min(Number(index) || 0, tracks.length - 1));
+  const track = tracks[safeIndex];
+  const trackMeta = meta?.found ? meta.tracks[String(track.number)] : null;
   applyCdTrack({
     index: safeIndex,
     number: track.number,
@@ -248,7 +297,7 @@ export async function playCd(index = 0): Promise<void> {
     const result = bridge.playCd(
       drive.device,
       safeIndex,
-      JSON.stringify(drive.tracks),
+      JSON.stringify(tracks),
       JSON.stringify(meta || {}),
     );
     const ok = await Promise.resolve(result);
@@ -259,7 +308,7 @@ export async function playCd(index = 0): Promise<void> {
         bridge.playCd(
           drive.device,
           safeIndex,
-          JSON.stringify(drive.tracks),
+          JSON.stringify(tracks),
           JSON.stringify(meta || {}),
         ),
       );
@@ -270,6 +319,52 @@ export async function playCd(index = 0): Promise<void> {
   }
 }
 
+function currentCdMeta(state: any): any {
+  const drive = state.activeDrive;
+  if (!drive) return null;
+  return state.metadata && state.metadata.disc_id === drive.disc_id ? state.metadata : null;
+}
+
+/** Play the whole disc (the Play CD button and autoplay). */
+export async function playCd(index = 0): Promise<void> {
+  clearCdFileQueue();
+  const state = getCdState();
+  const drive = state.activeDrive;
+  if (!drive || !drive.tracks.length) return;
+  const meta = currentCdMeta(state);
+  setCdTrackQueue(drive.tracks);
+  await startCdTracks(drive, drive.tracks, index, meta);
+}
+
+/** Add one track from the disc to the play panel and start it, without
+ *  replacing the panel with the entire disc. */
+export async function playCdTrackOnly(trackIndex: number): Promise<void> {
+  const state = getCdState();
+  const drive = state.activeDrive;
+  const track = drive?.tracks[trackIndex];
+  if (!drive || !track) return;
+  clearCdFileQueue();
+  const queue = state.trackQueueActive ? [...state.trackQueue] : [];
+  let index = queue.findIndex(
+    (item) => item.number === track.number && item.start_lba === track.start_lba,
+  );
+  if (index < 0) {
+    queue.push(track);
+    index = queue.length - 1;
+  }
+  setCdTrackQueue(queue);
+  await startCdTracks(drive, queue, index, currentCdMeta(state));
+}
+
+/** Play a row from the CD play panel, honoring the current queue order. */
+export async function playCdQueueIndex(index: number): Promise<void> {
+  const state = getCdState();
+  const drive = state.activeDrive;
+  if (!drive) return;
+  const tracks = state.trackQueueActive ? state.trackQueue : drive.tracks;
+  await startCdTracks(drive, tracks, index, currentCdMeta(state));
+}
+
 export function toggleCdPlay(): void {
   const state = getCdState();
   if (state.playerState === "loading") return;
@@ -277,8 +372,10 @@ export function toggleCdPlay(): void {
     pauseCd();
   } else if (state.isPaused || state.playerState === "paused") {
     resumeCd();
+  } else if (state.fileQueueActive) {
+    void playCdFile(state.currentIndex >= 0 ? state.currentIndex : 0);
   } else {
-    void playCd(state.currentIndex >= 0 ? state.currentIndex : 0);
+    void playCdQueueIndex(state.currentIndex >= 0 ? state.currentIndex : 0);
   }
 }
 
@@ -335,6 +432,7 @@ export function toggleCdShuffle(): void {
 
 export function ejectCd(): void {
   clearCdFileQueue();
+  clearCdTrackQueue();
   const state = getCdState();
   const device = state.activeDrive?.device || state.selectedDevice;
   if (!device) {

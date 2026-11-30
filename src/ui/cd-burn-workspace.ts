@@ -700,9 +700,15 @@ export function mountCdBurnWorkspace(): void {
     fillEl.style.width = "0%";
     try {
       const options = musicOptions();
+      console.log("[aria-player][BurnWorkspace] backup start", {
+        items: _backupSelection.length, exportOnly, device: _device,
+        media: options.media, output_dir: options.output_dir,
+        split: options.split, keep_images: options.keep_images,
+      });
       const ok = exportOnly
         ? await Promise.resolve(bridge.startCdBackup(JSON.stringify(_backupSelection), JSON.stringify(options)))
         : await Promise.resolve(bridge.startCdBackupBurn(JSON.stringify(_backupSelection), JSON.stringify(options)));
+      console.log("[aria-player][BurnWorkspace] backup start result", ok);
       if (!ok) { setRunning(false); setStatus("Could not start the operation."); }
     } catch (e: any) {
       setRunning(false);
@@ -783,6 +789,8 @@ export function mountCdBurnWorkspace(): void {
     config.set("cd_mp3_workers", Math.max(1, Number(workersSelect.value) || 1));
   });
 
+  const wireCdSignals = (): void => {
+  console.log("[aria-player][BurnWorkspace] wireCdSignals ready", bridge.isReady());
   bridge.onCdMediaInfo((kind: string, device: string, json: string) => {
     const expected = _mode === "audio" ? "audio" : "burn";
     if (kind !== expected || device !== _device) return;
@@ -811,6 +819,7 @@ export function mountCdBurnWorkspace(): void {
     let data: any = {};
     try { data = JSON.parse(json || "{}"); } catch (_) {}
     const pct = Number(data.percent) || 0;
+    console.log("[aria-player][BurnWorkspace] cd progress", { job, phase: data.phase, percent: pct, volume: data.volume, total: data.total });
     fillEl.style.width = `${Math.min(100, pct)}%`;
     percentEl.textContent = pct ? `${pct}%` : "";
     if (job === "audio-burn") {
@@ -855,7 +864,10 @@ export function mountCdBurnWorkspace(): void {
   bridge.onCdProgress(onJobProgress);
   bridge.onCdLog((job: string, line: string) => {
     if ((_mode === "audio" && job === "audio-burn")
-      || (_mode === "music" && (job === "backup" || job === "burn"))) log(line);
+      || (_mode === "music" && (job === "backup" || job === "burn"))) {
+      console.log("[aria-player][BurnWorkspace] cd log", job, line);
+      log(line);
+    }
   });
   bridge.onCdDone((job: string, json: string) => {
     if (_mode === "audio" && job !== "audio-burn") return;
@@ -865,6 +877,7 @@ export function mountCdBurnWorkspace(): void {
     continueBtn.style.display = "none";
     let data: any = {};
     try { data = JSON.parse(json || "{}"); } catch (_) {}
+    console.log("[aria-player][BurnWorkspace] cd done", job, data);
     if (data.cancelled) setStatus("Cancelled.");
     else if (data.ok === false) setStatus(data.error || "Operation failed.");
     else if (job === "audio-burn") {
@@ -886,9 +899,16 @@ export function mountCdBurnWorkspace(): void {
     _writing = false;
     setRunning(false);
     continueBtn.style.display = "none";
+    console.log("[aria-player][BurnWorkspace] cd error", job, message);
     setStatus(message || "Operation failed.");
     updatePrimary();
   });
+  };
+  if (bridge.isReady()) wireCdSignals();
+  else {
+    console.log("[aria-player][BurnWorkspace] waiting for bridge-ready before wiring CD signals");
+    document.addEventListener("bridge-ready", wireCdSignals, { once: true });
+  }
 
   _refreshMode = () => {
     renderList();

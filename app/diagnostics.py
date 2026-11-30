@@ -296,9 +296,13 @@ def _log_candidates() -> list[tuple[Path, str]]:
         (DATA_DIR / "sep-worker.log", "sep-worker.log"),
         (DATA_DIR / "asr-worker.log", "asr-worker.log"),
         (STATE_DIR / "aria.log", "aria.log"),
+        (STATE_DIR / "aria-error.log", "aria-error.log"),
         (STATE_DIR / "smart_dj.log", "smart_dj.log"),
     ]
     try:
+        for pattern in ("aria.log.*", "aria-error.log.*"):
+            for path in sorted(STATE_DIR.glob(pattern)):
+                candidates.append((path, path.name))
         for path in sorted(STATE_DIR.glob("mpv-aria-*.log")):
             candidates.append((path, path.name))
     except OSError:

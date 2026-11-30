@@ -9,6 +9,9 @@ import { detectBgRoles, syncBgRoles, tokenizeText, joinLyricWords } from './pars
 // to restore on unmute. Kept here because it's keyboard-handler state,
 // not player state.
 let _lastVolume = 1;
+// CD player volume is tracked separately from the library player so muting a
+// disc never depends on what the library volume happened to be.
+let _lastCdVolume = 1;
 
 export function updateSelectionCount() {
     const cbs = document.querySelectorAll('.line-checkbox');
@@ -714,16 +717,67 @@ export async function jumpLines(delta) {
 
 // ── Keyboard Shortcuts ──
 
-// Which player the playback hotkeys should drive - radio, audiobook, or music -
-// based on whichever global player bar is currently shown (mirrors
+// Which player the playback hotkeys should drive - radio, CD, audiobook, or
+// music - based on whichever global player bar is currently shown (mirrors
 // global-bar.ts checkMode).
 async function activePlaybackMode() {
   if (document.body.classList.contains('radio-active')) return 'radio';
+  try {
+    const { getCdState } = await import('./src/player/cd-store.ts');
+    if (getCdState().playerActive) return 'cd';
+  } catch (_) {}
   try {
     const { getAudiobookState } = await import('./src/player/audiobook-queue.ts');
     if (getAudiobookState().mode === 'playing') return 'audiobook';
   } catch (_) {}
   return 'music';
+}
+
+async function musicPrevTrack() {
+  const store = await import('./src/player/store.ts');
+  const st = store.getState();
+  if (config.get('previous_restart', false) && st.track && st.positionMs > 2000) {
+    const ps = await import('./src/player/service.ts');
+    ps.seek(0);
+    return;
+  }
+  const queue = await import('./src/player/queue.ts');
+  if (!queue.hasPrevious()) return;
+  const { skipAutoAdvance } = await import('./src/player/bridge-adapter.ts');
+  skipAutoAdvance();
+  const item = queue.previous();
+  if (item) {
+    const { playItem } = await import('./src/player/queue-actions.ts');
+    playItem(item);
+  }
+}
+
+async function musicNextTrack() {
+  const queue = await import('./src/player/queue.ts');
+  if (!queue.hasUpcoming()) return;
+  const { skipAutoAdvance } = await import('./src/player/bridge-adapter.ts');
+  skipAutoAdvance();
+  const item = queue.advance();
+  if (item) {
+    const { playItem } = await import('./src/player/queue-actions.ts');
+    playItem(item);
+  }
+}
+
+async function audiobookNextChapter() {
+  const { getAudiobookState } = await import('./src/player/audiobook-queue.ts');
+  const st = getAudiobookState();
+  if (st.bookId === null || st.currentChapterIndex + 1 >= st.chapters.length) return;
+  const { playChapter } = await import('./src/player/audiobook-queue-actions.ts');
+  await playChapter(st.currentChapterIndex + 1, 0);
+}
+
+async function audiobookPrevChapter() {
+  const { getAudiobookState } = await import('./src/player/audiobook-queue.ts');
+  const st = getAudiobookState();
+  if (st.bookId === null || st.currentChapterIndex <= 0) return;
+  const { playChapter } = await import('./src/player/audiobook-queue-actions.ts');
+  await playChapter(st.currentChapterIndex - 1, 0);
 }
 
 window.addEventListener('keydown', async e => {
@@ -778,6 +832,7 @@ window.addEventListener('keydown', async e => {
     case 'play_pause': {
       const mode = await activePlaybackMode();
       if (mode === 'radio') { const rb = await import('./src/ui/radio-browser.ts'); rb.toggleRadio(); }
+      else if (mode === 'cd') { const cd = await import('./src/player/cd-actions.ts'); cd.toggleCdPlay(); }
       else if (mode === 'audiobook') { const ab = await import('./src/player/audiobook-queue-actions.ts'); ab.togglePlayPause(); }
       else { const ps = await import('./src/player/service.ts'); ps.togglePlay(); }
       break;
@@ -785,13 +840,44 @@ window.addEventListener('keydown', async e => {
     case 'stop': {
       const mode = await activePlaybackMode();
       if (mode === 'radio') { const rb = await import('./src/ui/radio-browser.ts'); rb.stopRadio(); }
+      else if (mode === 'cd') { const cd = await import('./src/player/cd-actions.ts'); cd.stopCd(); }
       else if (mode === 'audiobook') { const ab = await import('./src/player/audiobook-queue-actions.ts'); ab.stopAudiobook(); }
       else { const ps = await import('./src/player/service.ts'); ps.stop(); }
       break;
     }
+    case 'prev_track': {
+      const mode = await activePlaybackMode();
+      if (mode === 'cd') {
+        const { prevCd } = await import('./src/player/cd-actions.ts');
+        prevCd();
+      } else if (mode === 'audiobook') {
+        await audiobookPrevChapter();
+      } else if (mode === 'music') {
+        await musicPrevTrack();
+      }
+      break;
+    }
+    case 'next_track': {
+      const mode = await activePlaybackMode();
+      if (mode === 'cd') {
+        const { nextCd } = await import('./src/player/cd-actions.ts');
+        nextCd();
+      } else if (mode === 'audiobook') {
+        await audiobookNextChapter();
+      } else if (mode === 'music') {
+        await musicNextTrack();
+      }
+      break;
+    }
     case 'mute': {
       const mode = await activePlaybackMode();
-      if (mode === 'audiobook') {
+      if (mode === 'cd') {
+        const { getCdState } = await import('./src/player/cd-store.ts');
+        const { setCdVolume } = await import('./src/player/cd-actions.ts');
+        const st = getCdState();
+        if (st.volume > 0) { _lastCdVolume = st.volume; setCdVolume(0); }
+        else { setCdVolume(_lastCdVolume || 1); }
+      } else if (mode === 'audiobook') {
         const ab = await import('./src/player/audiobook-queue-actions.ts');
         ab.toggleAudiobookMute();
       } else {
@@ -840,6 +926,11 @@ window.addEventListener('keydown', async e => {
     }
     case 'cycle_repeat': {
       const mode = await activePlaybackMode();
+      if (mode === 'cd') {
+        const { cycleCdRepeat } = await import('./src/player/cd-actions.ts');
+        cycleCdRepeat();
+        break;
+      }
       if (mode !== 'music') break;
       const ps=await import('./src/player/service.ts');
       const st=(await import('./src/player/store.ts')).getState();
@@ -850,6 +941,11 @@ window.addEventListener('keydown', async e => {
     }
     case 'repeat_song': {
       const mode = await activePlaybackMode();
+      if (mode === 'cd') {
+        const { cycleCdRepeat } = await import('./src/player/cd-actions.ts');
+        cycleCdRepeat();
+        break;
+      }
       if (mode !== 'music') break;
       const ps=await import('./src/player/service.ts');
       const st=(await import('./src/player/store.ts')).getState();
@@ -879,6 +975,11 @@ window.addEventListener('keydown', async e => {
       const mode = await activePlaybackMode();
       const ms = config.get('seek_time_back', 2) * 1000;
       if (mode === 'radio') { const rb = await import('./src/ui/radio-browser.ts'); rb.seekRadioRelative(-ms); }
+      else if (mode === 'cd') {
+        const { getCdState } = await import('./src/player/cd-store.ts');
+        const { seekCd } = await import('./src/player/cd-actions.ts');
+        seekCd(Math.max(0, getCdState().positionMs - ms));
+      }
       else if (mode === 'audiobook') {
         const { getChapterPosition } = await import('./src/player/audiobook-queue.ts');
         const { pos } = getChapterPosition();
@@ -895,6 +996,13 @@ window.addEventListener('keydown', async e => {
       const mode = await activePlaybackMode();
       const ms = config.get('seek_time_forward', 2) * 1000;
       if (mode === 'radio') { const rb = await import('./src/ui/radio-browser.ts'); rb.seekRadioRelative(ms); }
+      else if (mode === 'cd') {
+        const { getCdState } = await import('./src/player/cd-store.ts');
+        const { seekCd } = await import('./src/player/cd-actions.ts');
+        const st = getCdState();
+        if (st.durationMs <= 0) break;
+        seekCd(Math.min(st.durationMs, st.positionMs + ms));
+      }
       else if (mode === 'audiobook') {
         const { getChapterPosition } = await import('./src/player/audiobook-queue.ts');
         const { pos, dur } = getChapterPosition();
@@ -921,7 +1029,11 @@ window.addEventListener('keydown', async e => {
     // Volume
     case 'volume_up': {
       const mode = await activePlaybackMode();
-      if (mode === 'audiobook') {
+      if (mode === 'cd') {
+        const { getCdState } = await import('./src/player/cd-store.ts');
+        const { setCdVolume } = await import('./src/player/cd-actions.ts');
+        setCdVolume(Math.min(1, getCdState().volume + 0.05));
+      } else if (mode === 'audiobook') {
         const st = (await import('./src/player/audiobook-queue.ts')).getAudiobookState();
         const ab = await import('./src/player/audiobook-queue-actions.ts');
         ab.setAudiobookVolume(Math.min(1, (st.volume || 0.5) + 0.05));
@@ -934,7 +1046,11 @@ window.addEventListener('keydown', async e => {
     }
     case 'volume_down': {
       const mode = await activePlaybackMode();
-      if (mode === 'audiobook') {
+      if (mode === 'cd') {
+        const { getCdState } = await import('./src/player/cd-store.ts');
+        const { setCdVolume } = await import('./src/player/cd-actions.ts');
+        setCdVolume(Math.max(0, getCdState().volume - 0.05));
+      } else if (mode === 'audiobook') {
         const st = (await import('./src/player/audiobook-queue.ts')).getAudiobookState();
         const ab = await import('./src/player/audiobook-queue-actions.ts');
         ab.setAudiobookVolume(Math.max(0, (st.volume || 0.5) - 0.05));

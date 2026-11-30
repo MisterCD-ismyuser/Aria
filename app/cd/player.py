@@ -215,6 +215,38 @@ class CDPlayer(QObject):
             return False
         return self._load_file(index, 0, autoplay=autoplay)
 
+    def reorder_files(self, tracks: list[dict], index: int) -> bool:
+        """Apply a new play order for the mounted-file queue without touching
+        the currently loaded audio."""
+        if not self._file_mode:
+            return False
+        tracks = [t for t in (tracks or []) if isinstance(t, dict) and t.get("file_path")]
+        if not tracks:
+            return False
+        self._file_tracks = tracks
+        self._index = max(0, min(int(index), len(tracks) - 1))
+        duration = int(tracks[self._index].get("duration_ms") or 0)
+        if duration > 0:
+            self._file_duration_ms = duration
+        self._reset_shuffle_pool()
+        return True
+
+    def reorder_tracks(self, tracks: list[dict], index: int) -> bool:
+        """Apply a new play order for an audio CD without restarting playback."""
+        if self._file_mode or not self._active:
+            return False
+        tracks = [t for t in (tracks or []) if isinstance(t, dict) and int(t.get("number") or 0) > 0]
+        if not tracks:
+            return False
+        self._tracks = tracks
+        self._index = max(0, min(int(index), len(tracks) - 1))
+        self._toc_sig = tuple(
+            (int(t.get("number") or 0), int(t.get("start_lba") or 0))
+            for t in tracks
+        )
+        self._reset_shuffle_pool()
+        return True
+
     def _load_file(self, index: int, start_ms: int = 0, autoplay: bool = True) -> bool:
         if not self._file_mode or not self._file_tracks or not self._mpv:
             return False

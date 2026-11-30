@@ -8,11 +8,10 @@ import * as bridge from "../../bridge.js";
 import {
   subscribeCd,
   getCdState,
-  type CdDrive,
   type CdMetadata,
   type CdState,
 } from "../player/cd-store.js";
-import { playCd, playCdFile, watchCdBridge } from "../player/cd-actions.js";
+import { playCdFile, playCdQueueIndex, reorderCdFileQueue, reorderCdTrackQueue, watchCdBridge } from "../player/cd-actions.js";
 import { applyScrollbar } from "./scrollbar.js";
 import { fmt } from "../player/controls/shared-bar.js";
 import { isLyricsVisible, setLyricsVisible } from "./lyrics-overlay.ts";
@@ -24,6 +23,8 @@ let _visible = false;
 let _lastCover = "";
 let _lastListKey = "";
 let _lastScrollKey = "";
+let _dragFrom = -1;
+let _dragTo = -1;
 
 const TEMPLATE = `
   <div class="lmp-current-card cdp-library-card">
@@ -71,11 +72,15 @@ function trackDuration(track: any): string {
   return fmt(Number(track?.duration_ms) || 0);
 }
 
-function trackTitle(drive: CdDrive | null, meta: CdMetadata | null, index: number): string {
-  const track = drive?.tracks[index];
-  if (!track) return `Track ${index + 1}`;
+function trackTitle(meta: CdMetadata | null, track: any): string {
+  if (!track) return "Track";
   const tm = meta?.found ? meta.tracks[String(track.number)] : null;
   return tm?.title || track.title || `Track ${track.number}`;
+}
+
+function trackArtist(meta: CdMetadata | null, track: any): string {
+  const tm = meta?.found ? meta.tracks[String(track.number)] : null;
+  return tm?.artist || meta?.artist || "";
 }
 
 function currentMeta(state: CdState): CdMetadata | null {
@@ -90,11 +95,15 @@ function renderQueue(state: CdState): void {
   const drive = state.activeDrive;
   const meta = currentMeta(state);
   const fileQueue = state.fileQueueActive ? state.fileQueue : [];
+  const trackQueue = state.trackQueueActive ? state.trackQueue : [];
+  const usingFiles = fileQueue.length > 0;
+  const usingTracks = !usingFiles && trackQueue.length > 0;
+  const queue: any[] = usingFiles ? fileQueue : usingTracks ? trackQueue : (drive?.tracks || []);
   const key = [
-    fileQueue.length,
-    fileQueue[0]?.file_path || "",
+    usingFiles ? "files" : usingTracks ? "tracks" : "disc",
+    fileQueue.map((file: any) => file.file_path || "").join("|"),
     fileQueue.map((file: any) => file.cover_art_path || "").join("|"),
-    state.fileQueueActive ? 1 : 0,
+    trackQueue.map((track: any) => `${track.number}:${track.start_lba}`).join("|"),
     drive?.disc_id || "",
     drive?.tracks.length || 0,
     meta?.found ? 1 : 0,
@@ -105,23 +114,22 @@ function renderQueue(state: CdState): void {
   if (key === _lastListKey) return;
   _lastListKey = key;
 
-  if (!fileQueue.length && (!drive || !drive.tracks.length)) {
+  if (!queue.length) {
     list.innerHTML = `<div class="lmp-empty">No CD tracks loaded</div>`;
     return;
   }
 
-  list.innerHTML = (fileQueue.length ? fileQueue : drive!.tracks).map((track: any, index: number) => {
+  list.innerHTML = queue.map((track: any, index: number) => {
     const isCurrent = index === state.currentIndex;
-    const title = fileQueue.length ? String(track.title || "") : trackTitle(drive, meta, index);
-    const artist = fileQueue.length
-      ? String(track.artist || "")
-      : (meta?.found ? meta.tracks[String(track.number)]?.artist || meta.artist || "" : "");
-    const duration = fileQueue.length ? Number(track.duration_ms) || 0 : track.duration_ms;
-    const coverUrl = fileQueue.length
+    const title = usingFiles ? String(track.title || "") : trackTitle(meta, track);
+    const artist = usingFiles ? String(track.artist || "") : trackArtist(meta, track);
+    const duration = Number(track.duration_ms) || 0;
+    const coverUrl = usingFiles
       ? localArtUrl(String(track.cover_art_path || ""))
       : (meta?.cover_url || state.currentTrack?.cover_url || "");
+    const canDrag = (usingFiles || usingTracks) && queue.length > 1 && !isCurrent;
     return `
-      <div class="lmp-queue-card cdp-queue-card${isCurrent ? " lmp-current" : ""}" data-cdp-track="${index}">
+      <div class="lmp-queue-card cdp-queue-card${isCurrent ? " lmp-current" : ""}" data-cdp-track="${index}"${canDrag ? ' draggable="true"' : ""}>
         <div class="lmp-cover lmp-cover-sm">
           ${coverUrl
             ? `<img class="lmp-cover-img" src="${esc(coverUrl)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="album-icon lmp-cover-icon" style="display:none;"></i>`
@@ -137,7 +145,8 @@ function renderQueue(state: CdState): void {
       </div>`;
   }).join("");
 
-  const scrollKey = `${fileQueue.length ? "files" : drive?.disc_id || ""}|${state.currentIndex}`;
+  const queueKind = usingFiles ? "files" : usingTracks ? "tracks" : "disc";
+  const scrollKey = `${queueKind}|${drive?.disc_id || ""}|${state.currentIndex}`;
   if (scrollKey !== _lastScrollKey && state.currentIndex >= 0) {
     _lastScrollKey = scrollKey;
     setTimeout(() => {
@@ -227,6 +236,11 @@ function render(state: CdState): void {
 }
 
 function bind(panel: HTMLElement): void {
+  const clearDrag = () => {
+    document.querySelectorAll<HTMLElement>(".cdp-queue-card.drag-over, .cdp-queue-card.lmp-dragging")
+      .forEach((el) => el.classList.remove("drag-over", "lmp-dragging"));
+  };
+
   panel.addEventListener("click", (event) => {
     const target = event.target as HTMLElement;
     if (target.closest("#cdp-lyrics-toggle")) {
@@ -238,8 +252,58 @@ function bind(panel: HTMLElement): void {
     if (row?.dataset.cdpTrack != null) {
       const index = Number(row.dataset.cdpTrack);
       if (getCdState().fileQueueActive) void playCdFile(index);
-      else void playCd(index);
+      else void playCdQueueIndex(index);
     }
+  });
+
+  panel.addEventListener("dragstart", (event) => {
+    const state = getCdState();
+    if (!state.fileQueueActive && !state.trackQueueActive) return;
+    const target = event.target as HTMLElement;
+    const row = target.closest<HTMLElement>("[data-cdp-track]");
+    if (!row || row.classList.contains("lmp-current")) return;
+    _dragFrom = Number(row.dataset.cdpTrack);
+    _dragTo = -1;
+    row.classList.add("lmp-dragging");
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", "cd-queue-reorder");
+    }
+  });
+
+  panel.addEventListener("dragover", (event) => {
+    if (_dragFrom < 0) return;
+    const state = getCdState();
+    if (!state.fileQueueActive && !state.trackQueueActive) return;
+    const target = event.target as HTMLElement;
+    const row = target.closest<HTMLElement>("[data-cdp-track]");
+    if (!row) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    document.querySelectorAll<HTMLElement>(".cdp-queue-card.drag-over")
+      .forEach((el) => el.classList.remove("drag-over"));
+    row.classList.add("drag-over");
+    _dragTo = Number(row.dataset.cdpTrack);
+  });
+
+  panel.addEventListener("drop", (event) => {
+    if (_dragFrom < 0) return;
+    event.preventDefault();
+    const from = _dragFrom;
+    const to = _dragTo;
+    const files = getCdState().fileQueueActive;
+    clearDrag();
+    _dragFrom = -1;
+    _dragTo = -1;
+    if (to < 0 || from === to) return;
+    if (files) reorderCdFileQueue(from, to);
+    else reorderCdTrackQueue(from, to);
+  });
+
+  panel.addEventListener("dragend", () => {
+    clearDrag();
+    _dragFrom = -1;
+    _dragTo = -1;
   });
 }
 

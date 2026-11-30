@@ -44,6 +44,15 @@ def main():
             backupCount=3,
             encoding="utf-8",
         ))
+        error_handler = RotatingFileHandler(
+            STATE_DIR / "aria-error.log",
+            maxBytes=2 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+            delay=True,
+        )
+        error_handler.setLevel(logging.ERROR)
+        log_handlers.append(error_handler)
     except Exception:
         pass
     logging.basicConfig(
@@ -51,6 +60,25 @@ def main():
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         handlers=log_handlers,
     )
+
+    def _log_uncaught(exc_type, exc, tb):
+        logging.getLogger("aria").critical(
+            "Unhandled exception", exc_info=(exc_type, exc, tb)
+        )
+        sys.__excepthook__(exc_type, exc, tb)
+
+    sys.excepthook = _log_uncaught
+
+    _original_thread_excepthook = threading.excepthook
+
+    def _log_uncaught_thread(args):
+        logging.getLogger("aria").critical(
+            "Unhandled thread exception",
+            exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+        )
+        _original_thread_excepthook(args)
+
+    threading.excepthook = _log_uncaught_thread
 
     # File paths/URLs passed by a file manager or the command line. Read them
     # before QApplication gets a chance to rewrite sys.argv.

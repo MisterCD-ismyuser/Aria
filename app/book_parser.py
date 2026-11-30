@@ -1,6 +1,6 @@
 """Book parser — extracts structure from PDFs, EPUBs, and plain text.
 
-Used by the book reader to render pages and align transcription timestamps.
+Used by the book reader to render pages.
 """
 
 import json
@@ -259,57 +259,3 @@ def extract_text_from_epub(epub_path: str) -> list[str]:
     return chapters
 
 
-def create_book_from_transcription(
-    book_id: int,
-    chapters: list[dict],
-    transcriptions: dict[int, str]
-) -> dict:
-    """Create a virtual book structure from transcription text.
-
-    Args:
-        book_id: Audiobook ID
-        chapters: List of chapter dicts with title, start_ms, duration_ms
-        transcriptions: Dict mapping chapter_id to transcription text
-
-    Returns:
-        Book structure with pages and chapter boundaries
-    """
-    pages = []
-    page_boundaries = []
-    current_page = 1
-    words_per_page = 300  # ~300 words per virtual page
-
-    for ch in chapters:
-        ch_id = ch.get('id', 0)
-        text = transcriptions.get(ch_id, '')
-        if not text:
-            continue
-
-        words = text.split()
-        # Split into pages
-        for i in range(0, len(words), words_per_page):
-            page_text = ' '.join(words[i:i + words_per_page])
-            pages.append({
-                'page_num': current_page,
-                'text': page_text,
-                'chapter_id': ch_id,
-                'chapter_title': ch.get('title', ''),
-            })
-            current_page += 1
-
-        # Record chapter boundary
-        page_boundaries.append({
-            'chapter_id': ch_id,
-            'chapter_title': ch.get('title', ''),
-            'start_page': current_page - max(1, len(words) // words_per_page),
-            'end_page': current_page - 1,
-            'start_ms': ch.get('start_ms', 0),
-            'end_ms': ch.get('start_ms', 0) + ch.get('duration_ms', 0),
-        })
-
-    return {
-        'format': 'transcription',
-        'page_count': len(pages),
-        'pages': pages,
-        'chapter_boundaries': page_boundaries,
-    }

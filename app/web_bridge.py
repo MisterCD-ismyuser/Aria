@@ -3004,9 +3004,14 @@ class WebBridge(QObject):
             renderer.render(painter)
             painter.end()
 
+            icon = QIcon(pixmap)
+            from PyQt6.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app is not None:
+                app.setWindowIcon(icon)
             window = self.parent() if hasattr(self, 'parent') else None
             if window and hasattr(window, 'setWindowIcon'):
-                window.setWindowIcon(QIcon(pixmap))
+                window.setWindowIcon(icon)
         except Exception as e:
             print(f"[Taskbar] icon failed: {e}")
 
@@ -4516,6 +4521,23 @@ class WebBridge(QObject):
         window = QApplication.activeWindow()
         return window.isFullScreen() if window else False
 
+    @pyqtSlot(result=str)
+    def clipboard_read_text(self):
+        try:
+            from PyQt6.QtWidgets import QApplication
+            return QApplication.clipboard().text() or ""
+        except Exception as e:
+            print(f"[Bridge] clipboard_read_text failed: {e}")
+            return ""
+
+    @pyqtSlot(str)
+    def clipboard_write_text(self, text):
+        try:
+            from PyQt6.QtWidgets import QApplication
+            QApplication.clipboard().setText(text or "")
+        except Exception as e:
+            print(f"[Bridge] clipboard_write_text failed: {e}")
+
     # ── Audio Playback ──
 
     # ── Audio Playback (thin pass-throughs to AudioService) ──
@@ -4686,6 +4708,28 @@ class WebBridge(QObject):
             return bool(self._cd_player_service().play_file_index(int(index)))
         except Exception as e:
             print(f"[Bridge] cd_play_file_index failed: {e}")
+            return False
+
+    @pyqtSlot(str, int, result=bool)
+    def cd_reorder_files(self, tracks_json, index):
+        try:
+            tracks = json.loads(tracks_json or "[]")
+            if not isinstance(tracks, list) or not tracks:
+                return False
+            return bool(self._cd_player_service().reorder_files(tracks, int(index)))
+        except Exception as e:
+            print(f"[Bridge] cd_reorder_files failed: {e}")
+            return False
+
+    @pyqtSlot(str, int, result=bool)
+    def cd_reorder_tracks(self, tracks_json, index):
+        try:
+            tracks = json.loads(tracks_json or "[]")
+            if not isinstance(tracks, list) or not tracks:
+                return False
+            return bool(self._cd_player_service().reorder_tracks(tracks, int(index)))
+        except Exception as e:
+            print(f"[Bridge] cd_reorder_tracks failed: {e}")
             return False
 
     @pyqtSlot(str, result=bool)
@@ -4916,7 +4960,7 @@ class WebBridge(QObject):
         threading.Thread(target=_run, daemon=True, name="cd-burn").start()
         return True
 
-    @pyqtSlot(str, result=bool)
+    @pyqtSlot(str, str, result=bool)
     def cd_burn_backup_start(self, selection_json, options_json):
         """Create Music Backup ISOs and burn them in one operation."""
         if self._cd_backup_active or self._cd_burn_active:
@@ -5659,13 +5703,21 @@ class WebBridge(QObject):
             print(f"[Library] set_artist_data failed: {e}")
             return "{}"
 
-    @pyqtSlot(str, result=str)
-    def wikipedia_search(self, query):
+    @staticmethod
+    def _wiki_lang(lang):
+        lang = (lang or "en").strip().lower()
+        if not lang or len(lang) > 12 or any(c not in "abcdefghijklmnopqrstuvwxyz-" for c in lang):
+            return "en"
+        return lang
+
+    @pyqtSlot(str, str, result=str)
+    def wikipedia_search(self, query, lang="en"):
         """Search Wikipedia via the opensearch API. Returns JSON array."""
         try:
             import urllib.request
+            lang = self._wiki_lang(lang)
             url = (
-                "https://en.wikipedia.org/w/api.php"
+                f"https://{lang}.wikipedia.org/w/api.php"
                 "?action=opensearch&search=" + urllib.parse.quote(query)
                 + "&limit=5&format=json"
             )
@@ -5676,13 +5728,14 @@ class WebBridge(QObject):
             print(f"[Library] wikipedia_search failed: {e}")
             return "[]"
 
-    @pyqtSlot(str, result=str)
-    def wikipedia_extract(self, title):
+    @pyqtSlot(str, str, result=str)
+    def wikipedia_extract(self, title, lang="en"):
         """Get the extract (first section) of a Wikipedia article. Returns JSON."""
         try:
             import urllib.request
+            lang = self._wiki_lang(lang)
             url = (
-                "https://en.wikipedia.org/w/api.php"
+                f"https://{lang}.wikipedia.org/w/api.php"
                 "?action=query&titles=" + urllib.parse.quote(title)
                 + "&prop=extracts&exintro=true&explaintext=true&format=json"
             )
@@ -5692,10 +5745,11 @@ class WebBridge(QObject):
                 pages = data.get("query", {}).get("pages", {})
                 for page_id, page in pages.items():
                     if page_id != "-1" and "extract" in page:
+                        page_title = page.get("title", title)
                         return json.dumps({
-                            "title": page.get("title", title),
+                            "title": page_title,
                             "extract": page["extract"],
-                            "url": f"https://en.wikipedia.org/wiki/{urllib.parse.quote(page.get('title', title))}"
+                            "url": f"https://{lang}.wikipedia.org/wiki/{urllib.parse.quote(page_title)}"
                         })
                 return json.dumps(None)
         except Exception as e:
@@ -7652,17 +7706,6 @@ class WebBridge(QObject):
             delete_bookmark(bookmark_id)
         except Exception as e:
             print(f"[Bridge] delete_bookmark failed: {e}")
-
-    @pyqtSlot(int, result=str)
-    def get_chapter_transcription(self, chapter_id):
-        """Return transcription for a chapter as JSON."""
-        try:
-            from app.audiobook_scanner import get_chapter_transcription
-            result = get_chapter_transcription(chapter_id)
-            return json.dumps(result)
-        except Exception as e:
-            print(f"[Bridge] get_chapter_transcription failed: {e}")
-            return json.dumps(None)
 
     @pyqtSlot(str, result=bool)
     def set_audiobook_folders(self, folders_json):

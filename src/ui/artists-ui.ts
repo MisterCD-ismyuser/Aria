@@ -5,6 +5,7 @@ import { showContextMenu } from './context-menu.js';
 import { sendToBurnQueue } from './burn-queue.ts';
 import { VirtualGrid } from './virtual-grid.ts';
 import { escHtml, formatDuration, localUrl } from './shared.js';
+import { searchWikipedia, loadWikipediaSummary } from './wikipedia.ts';
 import { renderAlbumDetail, buildSongRow as buildSharedSongRow, SongRowCallbacks, buildContextMenuItems, setCurrentAlbumSongs } from './album-detail.js';
 import {
     playNow,
@@ -306,7 +307,7 @@ function buildArtistCard(artist: any, match?: { albums: any[]; songs: any[] }): 
         : '';
 
     const overlayHtml = showHover
-        ? `<div class="mp-card-overlay" style="display:none; position:absolute; inset:0; background:rgba(0,0,0,0.5); flex-direction:column; align-items:center; justify-content:center; gap:12px;"><button class="mp-play-now" title="Play Now" style="width:48px; height:48px; border-radius:50%; border:none; background:var(--accent); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(22px + var(--font-offset)); transition:transform 0.15s, box-shadow 0.15s;"><i class="fas fa-play" style="margin-left:2px;"></i></button><div style="display:flex; gap:10px;"><button class="mp-card-btn" data-action="queue" title="Add to Queue" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-list"></i></button><button class="mp-card-btn" data-action="next" title="Play Next" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-forward-step"></i></button><button class="mp-card-btn" data-action="smartdj" title="Start Smart DJ" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-wand-magic-sparkles"></i></button></div></div>`
+        ? `<div class="mp-card-overlay" style="display:none; position:absolute; inset:0; background:rgba(0,0,0,0.5); flex-direction:column; align-items:center; justify-content:center; gap:12px;"><button class="mp-play-now" title="Play Now" style="width:48px; height:48px; border-radius:50%; border:none; background:var(--accent); color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(22px + var(--font-offset)); transition:transform 0.15s, box-shadow 0.15s;"><i class="fas fa-play" style="margin-left:2px;"></i></button><div style="display:flex; gap:10px;"><button class="mp-card-btn" data-action="queue" title="Add to Queue" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-list"></i></button><button class="mp-card-btn" data-action="next" title="Play Next" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-forward-step"></i></button><button class="mp-card-btn" data-action="smartdj" title="Start Smart DJ" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-wand-magic-sparkles"></i></button></div></div>`
         : '';
 
     if (isCompact) {
@@ -863,54 +864,37 @@ function wireArtistEditModal(host: HTMLElement) {
         resultsDiv.style.display = 'block';
         resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">Searching...</div>';
 
-        try {
-            const raw: any = bridge.wikipediaSearch(query);
-            const json = raw && typeof raw.then === 'function' ? await raw : raw;
-            const data = JSON.parse(json || '[]');
-            if (!data || data.length < 2 || !data[1].length) {
-                resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">No results found</div>';
-                return;
-            }
-            const [_, titles, snippets, urls] = data as [string, string[], string[], string[]];
-            resultsDiv.innerHTML = titles.map((title: string, i: number) => `
-                <div class="wiki-result-item" data-url="${encodeURI(urls[i])}" data-title="${title.replace(/"/g, '&quot;')}" style="padding:8px 10px; border-radius:4px; cursor:pointer; margin-bottom:2px; transition:background 0.1s;"
-                     onmouseenter="this.style.background='var(--bg-panel-hover)'" onmouseleave="this.style.background='transparent'">
-                    <div style="font-size: calc(13px + var(--font-offset)); font-weight:600; color:var(--accent);">${title}</div>
-                    <div style="font-size: calc(11px + var(--font-offset)); color:var(--text-muted); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${snippets[i] || ''}</div>
-                </div>
-            `).join('');
-            wireWikiResults();
-        } catch (_) {
-            resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">Search failed</div>';
+        const results = await searchWikipedia(query, 'en');
+        if (!results.length) {
+            resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">No results found</div>';
+            return;
         }
-    }, editOpts);
-
-    function wireWikiResults() {
-        const resultsDiv = document.getElementById('artist-edit-wiki-results');
-        if (!resultsDiv) return;
+        resultsDiv.innerHTML = results.map(r => `
+            <div class="wiki-result-item" data-title="${escHtml(r.title).replace(/"/g, '&quot;')}" data-lang="${escHtml(r.lang)}" style="padding:8px 10px; border-radius:4px; cursor:pointer; margin-bottom:2px; transition:background 0.1s;"
+                 onmouseenter="this.style.background='var(--bg-panel-hover)'" onmouseleave="this.style.background='transparent'">
+                <div style="font-size: calc(13px + var(--font-offset)); font-weight:600; color:var(--accent);">${escHtml(r.title)}</div>
+                <div style="font-size: calc(11px + var(--font-offset)); color:var(--text-muted); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml((r.snippet || '').replace(/<[^>]*>/g, ''))}</div>
+            </div>
+        `).join('');
         resultsDiv.querySelectorAll('.wiki-result-item').forEach(item => {
             item.addEventListener('click', async () => {
                 const title = item.getAttribute('data-title');
+                const lang = item.getAttribute('data-lang') || 'en';
                 if (!title) return;
-                // Fetch full summary from Wikipedia REST API
                 resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">Loading...</div>';
-                try {
-                    const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
-                    const resp = await fetch(url);
-                    if (!resp.ok) throw new Error('Not found');
-                    const pageData = await resp.json();
-                    const extract = pageData.extract || '';
-                    const bioTextarea = document.getElementById('artist-edit-bio') as HTMLTextAreaElement;
-                    if (bioTextarea) bioTextarea.value = extract;
-                    const sourceEl = document.getElementById('artist-edit-source');
-                    if (sourceEl) sourceEl.textContent = 'Source: Wikipedia';
-                    resultsDiv.innerHTML = `<div style="font-size: calc(12px + var(--font-offset)); color:var(--accent); padding:8px;">✓ Description loaded from "${title}"</div>`;
-                } catch (_) {
+                const summary = await loadWikipediaSummary(title, lang);
+                if (!summary) {
                     resultsDiv.innerHTML = '<div style="color:var(--text-muted); padding:8px;">Failed to load description</div>';
+                    return;
                 }
+                const bioTextarea = document.getElementById('artist-edit-bio') as HTMLTextAreaElement;
+                if (bioTextarea) bioTextarea.value = summary.extract;
+                const sourceEl = document.getElementById('artist-edit-source');
+                if (sourceEl) sourceEl.textContent = `Source: Wikipedia (${summary.lang})`;
+                resultsDiv.innerHTML = `<div style="font-size: calc(12px + var(--font-offset)); color:var(--accent); padding:8px;">✓ Description loaded from "${escHtml(summary.title)}"</div>`;
             });
         });
-    }
+    }, editOpts);
 
     // Save
     document.getElementById('artist-edit-save')?.addEventListener('click', async () => {
@@ -1004,11 +988,11 @@ function wireCoverSearchForArtist() {
 
 const ALBUM_OVERLAY_HTML = `
     <div class="mp-card-overlay" style="display:none; position:absolute; inset:0; background:rgba(0,0,0,0.5); flex-direction:column; align-items:center; justify-content:center; gap:12px;">
-        <button class="mp-play-now" title="Play Album" style="width:48px; height:48px; border-radius:50%; border:none; background:var(--accent); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(22px + var(--font-offset)); transition:transform 0.15s, box-shadow 0.15s;"><i class="fas fa-play" style="margin-left:2px;"></i></button>
+        <button class="mp-play-now" title="Play Album" style="width:48px; height:48px; border-radius:50%; border:none; background:var(--accent); color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(22px + var(--font-offset)); transition:transform 0.15s, box-shadow 0.15s;"><i class="fas fa-play" style="margin-left:2px;"></i></button>
         <div style="display:flex; gap:10px;">
-            <button class="mp-card-btn" data-action="queue" title="Add to Queue" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-list"></i></button>
-            <button class="mp-card-btn" data-action="next" title="Play Next" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-forward-step"></i></button>
-            <button class="mp-card-btn" data-action="smartdj" title="Start Smart DJ" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-wand-magic-sparkles"></i></button>
+            <button class="mp-card-btn" data-action="queue" title="Add to Queue" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-list"></i></button>
+            <button class="mp-card-btn" data-action="next" title="Play Next" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-forward-step"></i></button>
+            <button class="mp-card-btn" data-action="smartdj" title="Start Smart DJ" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size: calc(13px + var(--font-offset)); transition:background 0.15s;"><i class="fas fa-wand-magic-sparkles"></i></button>
         </div>
     </div>`;
 
@@ -1215,7 +1199,7 @@ const ARTIST_DETAIL_TEMPLATE = `
         <button id="artist-edit-btn" style="position:absolute; top:16px; right:48px; z-index:2; width:32px; height:32px; border-radius:6px; background:rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.2); color:rgba(255,255,255,0.8); cursor:pointer; font-size: calc(14px + var(--font-offset)); display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px);"><i class="fas fa-pen"></i></button>
         <div class="artist-banner-overlay" style="position:absolute; inset:0; background:linear-gradient(to top, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.15) 100%); pointer-events:none;"></div>
         <div style="position:relative; z-index:1; padding:32px 48px; width:100%;">
-            <div id="artist-banner-name" style="font-size: calc(36px + var(--font-offset)); font-weight:800; color:#fff; text-shadow:var(--text-shadow); margin-bottom:8px;"></div>
+            <div id="artist-banner-name" style="font-size: calc(36px + var(--font-offset)); font-weight:800; color:var(--text-main); text-shadow:var(--text-shadow); margin-bottom:8px;"></div>
             <div id="artist-bio-text" style="font-size: calc(14px + var(--font-offset)); color:rgba(255,255,255,0.85); line-height:1.5; max-height:80px; overflow:hidden; margin-top:8px; text-shadow:var(--text-shadow);"></div>
             <div id="artist-bio-source" style="font-size: calc(11px + var(--font-offset)); color:rgba(255,255,255,0.5); margin-top:6px; text-shadow:var(--text-shadow);"></div>
             <div id="artist-genres" style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;"></div>
@@ -1223,7 +1207,7 @@ const ARTIST_DETAIL_TEMPLATE = `
     </div>
 
     <div style="display:flex; gap:8px; margin-bottom:24px;">
-        <button id="artist-play-now" style="display:flex; align-items:center; gap:6px; padding:8px 18px; background:var(--accent); border:0; border-radius:6px; color:#fff; cursor:pointer; font-size: calc(14px + var(--font-offset)); font-weight:500; font-family:inherit;">
+        <button id="artist-play-now" style="display:flex; align-items:center; gap:6px; padding:8px 18px; background:var(--accent); border:0; border-radius:6px; color:var(--text-main); cursor:pointer; font-size: calc(14px + var(--font-offset)); font-weight:500; font-family:inherit;">
             <i class="fas fa-play"></i> Play Now
         </button>
         <button id="artist-play-next" style="display:flex; align-items:center; gap:6px; padding:8px 18px; background:var(--bg-panel); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; font-size: calc(14px + var(--font-offset)); font-weight:500; font-family:inherit;">

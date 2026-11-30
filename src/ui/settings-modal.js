@@ -188,7 +188,7 @@ if (aoToggle) {
         config.set('auto_overlay_in_viz', aoToggle.checked);
     });
     const populateAo = () => {
-        aoToggle.checked = config.get('auto_overlay_in_viz', false);
+        aoToggle.checked = config.get('auto_overlay_in_viz', true);
     };
     document.addEventListener('open-settings', populateAo);
     populateAo();

@@ -17,6 +17,20 @@ from pathlib import Path
 from .base import BaseExtractor, ConversionResult
 
 
+def _import_fitz():
+    try:
+        import pymupdf as fitz
+        return fitz
+    except ImportError:
+        try:
+            import fitz
+            return fitz
+        except ModuleNotFoundError as exc:
+            raise RuntimeError(
+                "PDF conversion requires PyMuPDF (pymupdf/fitz); install PyMuPDF."
+            ) from exc
+
+
 @dataclass
 class DocumentProfile:
     """Document-level statistics computed in Pass 1."""
@@ -38,7 +52,7 @@ class PDFExtractor(BaseExtractor):
     # ── Public entry point ──────────────────────────────────────────────
 
     def extract(self, file_path: str) -> ConversionResult:
-        import fitz
+        fitz = _import_fitz()
 
         result = ConversionResult(input_path=file_path)
         doc = fitz.open(file_path)
@@ -228,7 +242,7 @@ class PDFExtractor(BaseExtractor):
         internal_link_targets: dict = None,
     ) -> str:
         """Extract text from a single page, classifying everything relative to the profile."""
-        import fitz
+        fitz = _import_fitz()
 
         parts: list[str] = []
 
@@ -376,7 +390,7 @@ class PDFExtractor(BaseExtractor):
     def _format_line_spans(self, line, profile: DocumentProfile,
                            link_dict: dict, internal_links: dict):
         """Format every span in a line, returning (html_parts, stats_dict)."""
-        import fitz
+        fitz = _import_fitz()
 
         line_parts: list[str] = []
         total_chars = 0
@@ -447,7 +461,7 @@ class PDFExtractor(BaseExtractor):
     @staticmethod
     def _find_matching_link(span_rect, lookup: dict):
         """Find a link matching a span's bounding box via intersection."""
-        import fitz
+        fitz = _import_fitz()
 
         for (lx, ly), value in lookup.items():
             # Build a small rect around the link origin and test intersection
@@ -624,7 +638,7 @@ class PDFExtractor(BaseExtractor):
 
     def _extract_images(self, page, images_dir: str, start_count: int) -> list[dict]:
         """Extract images from a PDF page with soft mask transparency."""
-        import fitz
+        fitz = _import_fitz()
         from PIL import Image
         import io
 

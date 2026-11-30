@@ -45,6 +45,9 @@ class DiagnosticsTests(unittest.TestCase):
         self.config.write_text(json.dumps({"crossfade_seconds": 0, "app_font": "default"}), encoding="utf-8")
         (self.data / "aria-launch.log").write_text("launch log\n", encoding="utf-8")
         (self.state / "aria.log").write_text("app log\n", encoding="utf-8")
+        (self.state / "aria.log.1").write_text("old app log\n", encoding="utf-8")
+        (self.state / "aria-error.log").write_text("error log\n", encoding="utf-8")
+        (self.state / "aria-error.log.1").write_text("old error log\n", encoding="utf-8")
         (self.state / "mpv-aria-mpv-a.log").write_text("mpv log\n", encoding="utf-8")
 
         self._patches = [
@@ -70,6 +73,9 @@ class DiagnosticsTests(unittest.TestCase):
             self.assertIn("README.txt", names)
             self.assertIn("diagnostics.json", names)
             self.assertIn("logs/aria.log", names)
+            self.assertIn("logs/aria.log.1", names)
+            self.assertIn("logs/aria-error.log", names)
+            self.assertIn("logs/aria-error.log.1", names)
             self.assertIn("logs/aria-launch.log", names)
             self.assertIn("logs/mpv-aria-mpv-a.log", names)
             self.assertNotIn("library.db", names)
@@ -83,6 +89,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(info["config"]["app_font"], "default")
         self.assertEqual(info["config"]["crossfade_seconds"], 0)
         self.assertIn("logs/aria.log", info["logs"])
+        self.assertIn("logs/aria-error.log", info["logs"])
 
     def test_diagnostics_redacts_personal_paths_and_names(self):
         home = Path.home()

@@ -62,12 +62,28 @@ hiddenimports = [
     "app.cd.rip",
     "app.open_files",
     "app.diagnostics",
+    # Book/PDF conversion deps are imported lazily inside extractors.
+    "fitz",
+    "pymupdf",
+    "PIL.Image",
+    "PIL.ImageOps",
+    "mammoth",
+    "PyPDF2",
     # Stdlib modules that the external PyQt6 package imports at runtime
     # (e.g. PyQt6/__init__.py calls __import__('pkgutil')). The frozen app
     # must have them bundled even though PyQt6 itself is never bundled.
     "pkgutil",
     "sysconfig",
 ]
+
+# PyMuPDF exposes its native module through several submodules; collect them
+# explicitly because the PDF extractor imports fitz lazily.
+try:
+    from PyInstaller.utils.hooks import collect_submodules
+    hiddenimports += collect_submodules("fitz")
+    hiddenimports += collect_submodules("pymupdf")
+except Exception:
+    pass
 
 # Heavy AI deps that must NOT be bundled — they are installed on-demand.
 excludes = [

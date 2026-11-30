@@ -156,9 +156,10 @@ function renderSummary(summary: any): void {
     includes.lyrics ? "lyrics" : "",
   ].filter(Boolean).join(", ") || "music files";
   const restored = Array.isArray(summary.restored_volumes) ? summary.restored_volumes : [];
-  const missing = Array.isArray(summary.missing_volumes) ? summary.missing_volumes : [];
-  const progressText = missing.length
-    ? `Restored: ${restored.length ? restored.join(", ") : "none"} · Missing: ${missing.join(", ")}`
+  const remaining = Array.isArray(summary.missing_volumes) ? summary.missing_volumes : [];
+  const restoredText = restored.length ? `Restored: ${restored.join(", ")} · ` : "";
+  const progressText = remaining.length
+    ? `${restoredText}Not yet restored: ${remaining.join(", ")}`
     : "All volumes restored for this backup set.";
   const duplicate = summary.duplicate_recent
     ? `<div class="cd-restore-warning">Volume ${summary.volume || 1} was restored within the last 24 hours. Restoring it again may overwrite files.</div>`
@@ -279,9 +280,9 @@ function onDone(job: string, json: string): void {
     `${data.failed || 0} failed`,
     `${data.imported || 0} imported into library`,
   ];
-  const missing = Array.isArray(data.missing_volumes) ? data.missing_volumes : [];
-  const nextVolume = missing.length
-    ? `<div class="cd-restore-next">Missing volume${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}. Insert any missing disc and press Scan.</div>`
+  const remaining = Array.isArray(data.missing_volumes) ? data.missing_volumes : [];
+  const nextVolume = remaining.length
+    ? `<div class="cd-restore-next">Not yet restored: volume${remaining.length === 1 ? "" : "s"} ${remaining.join(", ")}. Insert the remaining disc and press Scan.</div>`
     : `<div class="cd-restore-next">All volumes for this backup set are restored.</div>`;
   const errors = Array.isArray(data.errors) && data.errors.length
     ? `<div class="cd-restore-errors">${data.errors.slice(0, 12).map((line: string) => `<div>${esc(line)}</div>`).join("")}</div>`

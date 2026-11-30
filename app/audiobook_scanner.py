@@ -451,14 +451,6 @@ def get_all_audiobooks() -> list[dict]:
             ).fetchone()
             book_dict["chapter_count"] = row["cnt"]
 
-            # Get total transcribed chapters
-            row = conn.execute(
-                """SELECT COUNT(*) as cnt FROM audiobook_chapters
-                   WHERE audiobook_id = ? AND has_transcription = 1""",
-                (book["id"],)
-            ).fetchone()
-            book_dict["transcribed_count"] = row["cnt"]
-
             # Overall listened percentage: sum of listened ms per chapter over
             # total chapter duration. Uses the per-chapter progress table.
             listened = conn.execute(
@@ -611,7 +603,7 @@ def update_audiobook(book_id: int, title: str = None, author: str = None,
 
 
 def delete_audiobook(book_id: int) -> bool:
-    """Delete an audiobook and its chapters/transcriptions."""
+    """Delete an audiobook and its chapters."""
     conn = _connect()
     try:
         # Transcriptions are deleted via CASCADE
@@ -635,42 +627,6 @@ def remove_folder_audiobooks(folder_path: str) -> int:
         for row in rows:
             delete_audiobook(row["id"])
         return len(rows)
-    finally:
-        conn.close()
-
-
-def get_chapter_transcription(chapter_id: int) -> dict | None:
-    """Return transcription for a chapter."""
-    conn = _connect()
-    try:
-        row = conn.execute(
-            "SELECT * FROM audiobook_transcriptions WHERE chapter_id = ?",
-            (chapter_id,)
-        ).fetchone()
-        return dict(row) if row else None
-    finally:
-        conn.close()
-
-
-def save_chapter_transcription(chapter_id: int, content: str,
-                               source: str = "asr") -> bool:
-    """Save or update transcription for a chapter."""
-    conn = _connect()
-    try:
-        conn.execute(
-            """INSERT INTO audiobook_transcriptions (chapter_id, content, source)
-               VALUES (?, ?, ?)
-               ON CONFLICT(chapter_id) DO UPDATE SET
-               content=excluded.content, source=excluded.source,
-               updated_at=datetime('now')""",
-            (chapter_id, content, source)
-        )
-        conn.execute(
-            "UPDATE audiobook_chapters SET has_transcription = 1 WHERE id = ?",
-            (chapter_id,)
-        )
-        conn.commit()
-        return True
     finally:
         conn.close()
 

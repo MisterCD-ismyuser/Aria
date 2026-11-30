@@ -366,6 +366,8 @@ export function applyPreset(index) {
         }
     });
     document.querySelectorAll('.theme-swatch').forEach(el => el.classList.remove('active'));
+    const presetSwatches = document.querySelectorAll('#presets-grid .theme-swatch');
+    if (presetSwatches[index]) presetSwatches[index].classList.add('active');
     if (typeof window.saveConfig === 'function') window.saveConfig();
     import('./state.js').then(({ S }) => { S.waveformCache.clear(); import('./script.js').then(m => m.renderTimeline?.()); });
 }

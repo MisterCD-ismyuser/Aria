@@ -255,6 +255,9 @@ python -m pip install jeepney ddgs "soundfile==0.14.0" "numpy==2.4.6" pyyaml
 # zstandard unpacks the prebuilt Auto-Time runtime tarballs (.tar.zst) in
 # app/ai_runtime.py — bundled here so no system zstd/tar is required.
 python -m pip install zstandard
+# Ebook/PDF conversion (book reader). These are imported lazily, so they must
+# also be listed in aria.spec hiddenimports.
+python -m pip install "PyMuPDF>=1.23.0" "Pillow>=9.0.0" "mammoth>=1.6.0" "PyPDF2>=3.0.0"
 
 # ── 4. PyInstaller ───────────────────────────────────────────────────
 echo "[4/6] Building with PyInstaller..."

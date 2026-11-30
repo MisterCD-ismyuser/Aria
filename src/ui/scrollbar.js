@@ -31,7 +31,6 @@ export function applyScrollbar(container, parent, offsetX = 0, extraClass = '') 
   let startY = 0;
   let startScroll = 0;
   let _scrollTimer = null;
-  let _debugCount = 0;
 
   function flashThumb() {
     thumb.classList.add('active');
@@ -40,20 +39,13 @@ export function applyScrollbar(container, parent, offsetX = 0, extraClass = '') 
   }
 
   function sync() {
-    _debugCount++;
-    const debug = _debugCount <= 40 || _debugCount % 20 === 0;
     if (container.offsetWidth === 0 && container.offsetHeight === 0) {
       track.style.display = 'none';
-      if (debug) console.log('[aria-player][Scrollbar] sync hidden', container.id || container.className, _debugCount);
       return;
     }
     const ch = container.clientHeight;
     const sh = container.scrollHeight;
     const st = container.scrollTop;
-    if (debug) {
-      console.log('[aria-player][Scrollbar] sync', container.id || container.className,
-        { ch, sh, st, count: _debugCount });
-    }
 
     if (!ch || sh <= ch) {
       track.style.display = 'none';

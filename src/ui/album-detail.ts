@@ -41,7 +41,7 @@ export const ALBUM_DETAIL_TEMPLATE = `
     </div>
 
     <div style="display:flex; gap:8px; margin-bottom:20px;">
-        <button id="album-play-now" style="display:flex; align-items:center; gap:6px; padding:8px 18px; background:var(--accent); border:0; border-radius:6px; color:#fff; cursor:pointer; font-size: calc(14px + var(--font-offset)); font-weight:500; font-family:inherit;">
+        <button id="album-play-now" style="display:flex; align-items:center; gap:6px; padding:8px 18px; background:var(--accent); border:0; border-radius:6px; color:var(--text-main); cursor:pointer; font-size: calc(14px + var(--font-offset)); font-weight:500; font-family:inherit;">
             <i class="fas fa-play"></i> Play Now
         </button>
         <button id="album-play-next" style="display:flex; align-items:center; gap:6px; padding:8px 18px; background:var(--bg-panel); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; font-size: calc(14px + var(--font-offset)); font-weight:500; font-family:inherit;">

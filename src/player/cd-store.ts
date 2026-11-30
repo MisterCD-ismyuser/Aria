@@ -105,6 +105,8 @@ export interface CdState {
   shuffle: boolean;
   fileQueue: CdFileTrack[];
   fileQueueActive: boolean;
+  trackQueue: CdTrack[];
+  trackQueueActive: boolean;
 }
 
 const INITIAL: CdState = {
@@ -128,6 +130,8 @@ const INITIAL: CdState = {
   shuffle: false,
   fileQueue: [],
   fileQueueActive: false,
+  trackQueue: [],
+  trackQueueActive: false,
 };
 
 let state: CdState = { ...INITIAL };
@@ -242,6 +246,11 @@ export function applyCdStatus(payload: unknown): void {
     drives.find((d) => d.device === selected) || drives[0] || null;
 
   const nextDiscId = active?.disc_id || "";
+  const discKey = (drive: CdDrive | null): string =>
+    drive
+      ? `${drive.device}|${drive.disc_id || drive.label || ""}|${drive.media_size_bytes || 0}|${drive.media_kind}`
+      : "";
+  const discChanged = discKey(active) !== discKey(state.activeDrive);
   const keepMetadata = !!nextDiscId && state.metadata?.disc_id === nextDiscId;
   state = {
     ...state,
@@ -252,6 +261,10 @@ export function applyCdStatus(payload: unknown): void {
     error: null,
     metadata: keepMetadata ? state.metadata : null,
     metadataLoading: keepMetadata ? state.metadataLoading : false,
+    fileQueue: discChanged ? [] : state.fileQueue,
+    fileQueueActive: discChanged ? false : state.fileQueueActive,
+    trackQueue: discChanged ? [] : state.trackQueue,
+    trackQueueActive: discChanged ? false : state.trackQueueActive,
   };
   notify();
 }
@@ -413,8 +426,64 @@ export function setCdFileQueue(files: CdFileTrack[]): void {
   notify();
 }
 
+/** Reorder the mounted-file queue in place, keeping the cursor on the same
+ *  track. Used by drag-and-drop in the CD playlist panel. */
+export function moveCdFileInQueue(fromIndex: number, toIndex: number): void {
+  const files = state.fileQueue;
+  if (fromIndex === toIndex) return;
+  if (fromIndex < 0 || fromIndex >= files.length) return;
+  if (toIndex < 0 || toIndex >= files.length) return;
+  const next = [...files];
+  const [item] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, item);
+  let currentIndex = state.currentIndex;
+  if (fromIndex === currentIndex) {
+    currentIndex = toIndex;
+  } else if (fromIndex < currentIndex && toIndex >= currentIndex) {
+    currentIndex--;
+  } else if (fromIndex > currentIndex && toIndex <= currentIndex) {
+    currentIndex++;
+  }
+  state = { ...state, fileQueue: next, currentIndex };
+  notify();
+}
+
 export function clearCdFileQueue(): void {
   state = { ...state, fileQueue: [], fileQueueActive: false };
+  notify();
+}
+
+export function setCdTrackQueue(tracks: CdTrack[]): void {
+  state = {
+    ...state,
+    trackQueue: Array.isArray(tracks) ? tracks.filter((track) => track && track.number > 0) : [],
+    trackQueueActive: Array.isArray(tracks) && tracks.length > 0,
+  };
+  notify();
+}
+
+export function clearCdTrackQueue(): void {
+  state = { ...state, trackQueue: [], trackQueueActive: false };
+  notify();
+}
+
+export function moveCdTrackInQueue(fromIndex: number, toIndex: number): void {
+  const tracks = state.trackQueue;
+  if (fromIndex === toIndex) return;
+  if (fromIndex < 0 || fromIndex >= tracks.length) return;
+  if (toIndex < 0 || toIndex >= tracks.length) return;
+  const next = [...tracks];
+  const [item] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, item);
+  let currentIndex = state.currentIndex;
+  if (fromIndex === currentIndex) {
+    currentIndex = toIndex;
+  } else if (fromIndex < currentIndex && toIndex >= currentIndex) {
+    currentIndex--;
+  } else if (fromIndex > currentIndex && toIndex <= currentIndex) {
+    currentIndex++;
+  }
+  state = { ...state, trackQueue: next, currentIndex };
   notify();
 }
 

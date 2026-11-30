@@ -57,4 +57,5 @@ lxml>=4.9.0
 pdfminer.six>=20221105
 mammoth>=1.6.0
 PyMuPDF>=1.23.0
+PyPDF2>=3.0.0
 Pillow>=9.0.0

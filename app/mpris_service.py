@@ -666,7 +666,8 @@ class MprisService(QObject):
                 if app is not None:
                     for w in app.topLevelWidgets():
                         if w.isVisible():
-                            w.showNormal()
+                            if w.isMinimized():
+                                w.showNormal()
                             w.raise_()
                             w.activateWindow()
                             break

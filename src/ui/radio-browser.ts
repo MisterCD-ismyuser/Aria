@@ -468,7 +468,7 @@ function showOfflineOverlay(): void {
     el.innerHTML = `
       <i class="fas fa-wifi" style="font-size:calc(28px + var(--font-offset)); opacity:0.4;"></i>
       <div>Can't reach the radio service - check your internet connection.</div>
-      <button id="radio-retry-btn" style="padding:8px 18px; background:var(--accent); color:#fff; border:0; border-radius:6px; cursor:pointer; font-family:inherit; font-size:calc(13px + var(--font-offset));">
+      <button id="radio-retry-btn" style="padding:8px 18px; background:var(--accent); color:var(--text-main); border:0; border-radius:6px; cursor:pointer; font-family:inherit; font-size:calc(13px + var(--font-offset));">
         <i class="fas fa-rotate-right" style="margin-right:6px;"></i>Retry
       </button>`;
     const retry = el.querySelector('#radio-retry-btn');

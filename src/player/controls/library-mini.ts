@@ -437,6 +437,13 @@ export function mountLibraryMini(): void {
           }
         });
       }
+      if (item.id) {
+        menuItems.push({
+          label: "Add to Playlist…", icon: "fas fa-list-ul", action: () => {
+            import("../../ui/playlists-ui.ts").then(m => m.openAddToPlaylistModal(item));
+          }
+        });
+      }
       menuItems.push({ separator: true });
 
       menuItems.push({
@@ -739,6 +746,13 @@ function renderQueue(state: QueueState): void {
           label: "Go to Album", icon: "cd-icon", action: () => {
             (window as any)._pendingAlbumSelect = { artist: item.artist, album: item.album };
             window.location.hash = '/albums';
+          }
+        });
+      }
+      if (item.id) {
+        menuItems.push({
+          label: "Add to Playlist…", icon: "fas fa-list-ul", action: () => {
+            import("../../ui/playlists-ui.ts").then(m => m.openAddToPlaylistModal(item));
           }
         });
       }

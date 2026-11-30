@@ -115,6 +115,15 @@ function buildBookFontStack(font: string): string {
         : `'${font.replace(/-/g, ' ')}', sans-serif`;
 }
 
+/** Leave the reader when navigating away from the Audiobooks route.
+ *  Returns the book id so the caller can restore the detail view. */
+export function leaveBookReader(): number | null {
+    if (!_currentBookId) return null;
+    const bookId = _currentBookId;
+    cleanup();
+    return bookId;
+}
+
 export async function openBookReader(bookId: number): Promise<void> {
     // Clean up previous reader state if re-entering
     cleanup();
@@ -207,7 +216,7 @@ export async function openBookReader(bookId: number): Promise<void> {
         bridge.startBookConversionPriority(bookId, bookFilePath, _currentFileIndex);
         await loadTextFallback(bookFilePath);
     } else {
-        showTranscriptionMode();
+        showNoBookFile();
     }
 
     wireControls(_book);
@@ -236,19 +245,12 @@ function renderReaderHTML(book: any): string {
                     <i class="fas fa-book-open" style="font-size:48px; opacity:0.3; margin-bottom:16px;"></i>
                     <div style="font-size:14px;">Loading book...</div>
                 </div>
-                <div id="reader-pages" style="display:none; width:100%; height:100%; position:relative;">
-                    <canvas id="reader-left-current" style="position:absolute; left:0; top:0; width:50%; height:100%;"></canvas>
-                    <canvas id="reader-right-current" style="position:absolute; left:50%; top:0; width:50%; height:100%;"></canvas>
-                    <canvas id="reader-left-next" style="position:absolute; left:0; top:0; width:50%; height:100%;"></canvas>
-                    <canvas id="reader-right-next" style="position:absolute; left:50%; top:0; width:50%; height:100%;"></canvas>
-                </div>
-                <div id="reader-html-pages" style="display:none; width:100%; height:100%; position:relative; overflow:hidden;">
+                <div id="reader-html-pages" class="book-css-scope" style="display:none; width:100%; height:100%; position:relative; overflow:hidden;">
                     <div id="html-left-current" class="reader-page-col reader-page-col-left" style="position:absolute; left:0; top:0; width:50%; height:100%; overflow:hidden;"></div>
                     <div id="html-right-current" class="reader-page-col reader-page-col-right" style="position:absolute; left:50%; top:0; width:50%; height:100%; overflow:hidden;"></div>
                     <div id="html-left-next" style="position:absolute; left:0; top:0; width:50%; height:100%; overflow:hidden;"></div>
                     <div id="html-right-next" style="position:absolute; left:50%; top:0; width:50%; height:100%; overflow:hidden;"></div>
                 </div>
-                <div id="reader-text-view" style="display:none; width:100%; height:100%; overflow-y:auto; padding:40px; max-width:800px; margin:0 auto;"></div>
             </div>
 
             <div style="display:flex; align-items:center; padding:4px 24px; border-top:1px solid var(--border); flex-shrink:0; gap:12px;">
@@ -279,6 +281,10 @@ const PAGE_PADDING = 16;
  * class of bug structurally impossible: there's nowhere left for the two
  * to drift apart.
  */
+function scopedBookCss(): string {
+    return `.book-css-scope {\n${_bookCssText}\n}`;
+}
+
 function pageBoxCss(pageHeight: number): string {
     return `
         .book-page-content {
@@ -315,7 +321,6 @@ async function loadHtml(htmlPath: string): Promise<void> {
     const t0 = performance.now();
     const loadingEl = document.getElementById('reader-loading');
     const htmlContainer = document.getElementById('reader-html-pages');
-    const pagesEl = document.getElementById('reader-pages');
 
     if (!htmlContainer) return;
 
@@ -433,7 +438,7 @@ async function loadHtml(htmlPath: string): Promise<void> {
 
         htmlPages.innerHTML = '';
         htmlPages.innerHTML = `
-            <style id="book-style">${_bookCssText}\n${pageBoxCss(pageHeight)}</style>
+            <style id="book-style">${scopedBookCss()}\n${pageBoxCss(pageHeight)}</style>
             <div id="html-left-current" class="reader-page-col reader-page-col-left" style="position:absolute; left:0; top:0; width:50%; height:100%; overflow:hidden;"></div>
             <div id="html-right-current" class="reader-page-col reader-page-col-right" style="position:absolute; left:50%; top:0; width:50%; height:100%; overflow:hidden;"></div>
             <div id="html-left-next" style="position:absolute; left:0; top:0; width:50%; height:100%; overflow:hidden;"></div>
@@ -885,7 +890,8 @@ function flattenToAtoms(chapterHtml: string): PageAtom[] {
 function splitContentIntoPages(chapters: string[], pageWidth: number, pageHeight: number): string[] {
     const pages: string[] = [];
     const probe = document.createElement('div');
-    probe.innerHTML = `<style>${_bookCssText}\n${pageBoxCss(pageHeight)}</style><div class="book-page-content" id="temp-measure"></div>`;
+    probe.className = 'book-css-scope';
+    probe.innerHTML = `<style>${scopedBookCss()}\n${pageBoxCss(pageHeight)}</style><div class="book-page-content" id="temp-measure"></div>`;
     probe.style.cssText = `position:absolute; left:-9999px; top:0; width:${pageWidth}px; font-size:${_fontSizePx}px; font-family:${buildBookFontStack(_fontFamily)};`;
     document.body.appendChild(probe);
     const measureEl = probe.querySelector('#temp-measure') as HTMLElement;
@@ -938,7 +944,8 @@ async function splitContentIntoPagesAsync(
     let tFlatten = 0, tImages = 0, tMeasure = 0;
 
     const probe = document.createElement('div');
-    probe.innerHTML = `<style>${_bookCssText}\n${pageBoxCss(pageHeight)}</style><div class="book-page-content" id="temp-measure"></div>`;
+    probe.className = 'book-css-scope';
+    probe.innerHTML = `<style>${scopedBookCss()}\n${pageBoxCss(pageHeight)}</style><div class="book-page-content" id="temp-measure"></div>`;
     probe.style.cssText = `position:absolute; left:-9999px; top:0; width:${pageWidth}px; font-size:${_fontSizePx}px; font-family:${buildBookFontStack(_fontFamily)};`;
     document.body.appendChild(probe);
     const measureEl = probe.querySelector('#temp-measure') as HTMLElement;
@@ -1004,7 +1011,8 @@ async function paginateChapter(
     // still computes image layout (position:absolute off-screen
     // causes images to load but not get rendered dimensions).
     const probe = document.createElement('div');
-    probe.innerHTML = `<style>${_bookCssText}\n${pageBoxCss(pageHeight)}</style><div class="book-page-content" id="tm" style="position:relative; padding:${PAGE_PADDING}px;"></div>`;
+    probe.className = 'book-css-scope';
+    probe.innerHTML = `<style>${scopedBookCss()}\n${pageBoxCss(pageHeight)}</style><div class="book-page-content" id="tm" style="position:relative; padding:${PAGE_PADDING}px;"></div>`;
     probe.style.cssText = `position:fixed; top:0; left:0; width:${pageWidth}px; opacity:0; pointer-events:none; font-size:${_fontSizePx}px; font-family:${buildBookFontStack(_fontFamily)};`;
     document.body.appendChild(probe);
     const container = probe.querySelector('#tm')!;
@@ -1067,7 +1075,7 @@ function renderHtmlPage(div: HTMLElement, html: string): void {
             ${html}
         </div>
     `;
-    if (_bgColor) div.style.backgroundColor = _bgColor;
+    div.style.backgroundColor = _bgColor || 'var(--bg-dark)';
 }
 
 /**
@@ -1118,7 +1126,7 @@ function loadTextFallback(filePath: string): Promise<void> {
     return Promise.resolve();
 }
 
-function showTranscriptionMode(): void {
+function showNoBookFile(): void {
     const loadingEl = document.getElementById('reader-loading');
     if (loadingEl) {
         loadingEl.innerHTML = `
@@ -1126,7 +1134,6 @@ function showTranscriptionMode(): void {
             <div style="font-size:14px; color:var(--text-muted); margin-bottom:16px;">No book file found</div>
             <div style="font-size:13px; color:var(--text-muted); max-width:400px; line-height:1.5;">
                 Upload a PDF or EPUB to the book's folder for the reading experience.
-                Transcription text will be available once the book is transcribed.
             </div>
         `;
     }
@@ -1911,7 +1918,7 @@ function showUnsavedNotesPrompt(): Promise<boolean> {
                 <div style="display:flex; gap:8px; justify-content:flex-end;">
                     <button class="btn" id="unsaved-cancel" style="padding:8px 14px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; font-size:calc(13px + var(--font-offset));">Cancel</button>
                     <button class="btn" id="unsaved-leave" style="padding:8px 14px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; font-size:calc(13px + var(--font-offset));">Leave Without Saving</button>
-                    <button class="btn primary" id="unsaved-save" style="padding:8px 14px; background:var(--accent); border:0; border-radius:6px; color:#fff; cursor:pointer; font-size:calc(13px + var(--font-offset)); font-weight:500;">Save & Leave</button>
+                    <button class="btn primary" id="unsaved-save" style="padding:8px 14px; background:var(--accent); border:0; border-radius:6px; color:var(--text-main); cursor:pointer; font-size:calc(13px + var(--font-offset)); font-weight:500;">Save & Leave</button>
                 </div>
             </div>
         `;
@@ -2180,7 +2187,7 @@ async function refreshHtmlPagination(): Promise<void> {
     const pageHeight = htmlPages.clientHeight;
     const pageWidth = Math.floor(htmlPages.clientWidth / 2);
     const styleTag = document.getElementById('book-style');
-    if (styleTag) styleTag.textContent = `${_bookCssText}\n${pageBoxCss(pageHeight)}`;
+    if (styleTag) styleTag.textContent = `${scopedBookCss()}\n${pageBoxCss(pageHeight)}`;
 
     // Re-paginate all chapters with single-pass measurement
     const progressEl = document.getElementById('reader-loading');

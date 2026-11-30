@@ -41,9 +41,9 @@ def list_images(output_dir: str) -> list[dict]:
 def _parse_media(text: str) -> dict:
     current = ""
     status = ""
-    readable = 0
-    writable = 0
-    overall = 0
+    readable_blocks = 0
+    writable_blocks = 0
+    overall_blocks = 0
     for line in text.splitlines():
         if line.startswith("Media current:"):
             current = line.split(":", 1)[1].strip()
@@ -55,9 +55,11 @@ def _parse_media(text: str) -> dict:
                 line,
             )
             if match:
-                readable, writable, overall = (int(match.group(1)),
-                                               int(match.group(2)),
-                                               int(match.group(3)))
+                readable_blocks, writable_blocks, overall_blocks = (
+                    int(match.group(1)),
+                    int(match.group(2)),
+                    int(match.group(3)),
+                )
     blank = "blank" in status.lower()
     upper = current.upper()
     rewritable = "RW" in upper or "RE" in upper
@@ -69,12 +71,12 @@ def _parse_media(text: str) -> dict:
         "blank": blank,
         "rewritable": rewritable,
         "writable": writable,
-        "readable_blocks": readable,
-        "writable_blocks": writable,
-        "overall_blocks": overall,
-        "readable_bytes": readable * BLOCK_BYTES,
-        "writable_bytes": writable * BLOCK_BYTES,
-        "capacity_bytes": writable * BLOCK_BYTES,
+        "readable_blocks": readable_blocks,
+        "writable_blocks": writable_blocks,
+        "overall_blocks": overall_blocks,
+        "readable_bytes": readable_blocks * BLOCK_BYTES,
+        "writable_bytes": writable_blocks * BLOCK_BYTES,
+        "capacity_bytes": writable_blocks * BLOCK_BYTES,
     }
 
 
@@ -149,6 +151,8 @@ def burn_backup(selection: list[dict], options: dict, cancel_event, continue_eve
     options = dict(options or {})
     keep_images = bool(options.get("keep_images"))
     staged = not str(options.get("output_dir") or "").strip()
+    print(f"[CD] burn_backup start selection={len(selection)} staged={staged} "
+          f"device={options.get('device', '')}", flush=True)
     if staged:
         STAGING_DIR.mkdir(parents=True, exist_ok=True)
         for old in STAGING_DIR.glob("*.iso"):
@@ -160,6 +164,9 @@ def burn_backup(selection: list[dict], options: dict, cancel_event, continue_eve
         log(f"Using temporary staging folder: {STAGING_DIR}")
     progress({"phase": "prepare", "percent": 5, "volume": 1, "total": 1})
     result = create_backup(selection, options, cancel_event, progress, log)
+    print(f"[CD] burn_backup image result ok={result.get('ok')} "
+          f"images={len(result.get('images') or [])} "
+          f"error={result.get('error', '')!r}", flush=True)
     if cancel_event.is_set():
         return {"ok": False, "cancelled": True}
     if not result.get("ok"):

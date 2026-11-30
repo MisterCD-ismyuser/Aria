@@ -1,3 +1,5 @@
+import * as bridge from '../../bridge.js';
+
 let _menu = null;
 
 export function showContextMenu(items, x, y) {
@@ -83,3 +85,67 @@ export function hideContextMenu() {
     }
     document.removeEventListener('keydown', onKeyDown);
 }
+
+function editableTarget(target) {
+    const el = target && target.closest ? target.closest('input, textarea') : null;
+    if (!el || el.disabled) return null;
+    if (el.tagName === 'INPUT') {
+        const type = (el.getAttribute('type') || 'text').toLowerCase();
+        if (!['text', 'search', 'url', 'tel', 'email', 'password', 'number'].includes(type)) return null;
+    }
+    return el;
+}
+
+function selectionRange(el) {
+    const start = typeof el.selectionStart === 'number' ? el.selectionStart : 0;
+    const end = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+    return [start, end];
+}
+
+function replaceSelection(el, start, end, text) {
+    el.focus();
+    try {
+        el.setRangeText(text, start, end, 'end');
+    } catch {
+        el.value = el.value.slice(0, start) + text + el.value.slice(end);
+        try { el.selectionStart = el.selectionEnd = start + text.length; } catch {}
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+async function copySelection(el, start, end) {
+    const text = el.value.slice(start, end);
+    if (!text) return;
+    await bridge.clipboardWriteText(text);
+    el.focus();
+}
+
+async function cutSelection(el, start, end) {
+    const text = el.value.slice(start, end);
+    if (!text) return;
+    await bridge.clipboardWriteText(text);
+    replaceSelection(el, start, end, '');
+}
+
+async function pasteClipboard(el, start, end) {
+    const text = await bridge.clipboardReadText();
+    if (!text) return;
+    replaceSelection(el, start, end, text);
+}
+
+document.addEventListener('contextmenu', (e) => {
+    const el = editableTarget(e.target);
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const [start, end] = selectionRange(el);
+    const hasSelection = end > start;
+    const readOnly = !!el.readOnly;
+    showContextMenu([
+        { label: 'Cut', icon: 'fas fa-cut', disabled: readOnly || !hasSelection, action: () => cutSelection(el, start, end) },
+        { label: 'Copy', icon: 'fas fa-copy', disabled: !hasSelection, action: () => copySelection(el, start, end) },
+        { label: 'Paste', icon: 'fas fa-paste', disabled: readOnly || !bridge.isReady(), action: () => pasteClipboard(el, start, end) },
+        { separator: true },
+        { label: 'Select All', icon: 'fas fa-i-cursor', action: () => el.select() },
+    ], e.clientX, e.clientY);
+}, true);

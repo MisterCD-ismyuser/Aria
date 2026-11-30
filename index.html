@@ -178,7 +178,7 @@ setTimeout(function(){
                                 <i class="fas fa-search"></i>
                                 <input type="text" id="fav-search" placeholder="Search favorites...">
                             </div>
-                            <button id="fav-shuffle-btn" title="Shuffle All" style="display:flex; align-items:center; gap:6px; padding:8px 18px; background:var(--accent); border:0; border-radius:6px; color:#fff; cursor:pointer; font-size: calc(14px + var(--font-offset)); font-weight:500; font-family:inherit; white-space:nowrap;"><i class="fas fa-shuffle"></i> Shuffle</button>
+                            <button id="fav-shuffle-btn" title="Shuffle All" style="display:flex; align-items:center; gap:6px; padding:8px 18px; background:var(--accent); border:0; border-radius:6px; color:var(--text-main); cursor:pointer; font-size: calc(14px + var(--font-offset)); font-weight:500; font-family:inherit; white-space:nowrap;"><i class="fas fa-shuffle"></i> Shuffle</button>
                         </div>
                         <div class="library-status-bar" style="margin:0; padding:4px 0 6px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
                             <span id="fav-count">0 liked songs</span>
@@ -244,7 +244,7 @@ setTimeout(function(){
                         Add a music folder to get started. Your music stays on this computer and is scanned locally.
                     </div>
                     <button id="empty-library-add-folder"
-                        style="padding:10px 20px; background:var(--accent); border:0; border-radius:6px; color:#fff; cursor:pointer; font-size: calc(14px + var(--font-offset)); font-weight:500; font-family:inherit; display:flex; align-items:center; gap:8px;">
+                        style="padding:10px 20px; background:var(--accent); border:0; border-radius:6px; color:var(--text-main); cursor:pointer; font-size: calc(14px + var(--font-offset)); font-weight:500; font-family:inherit; display:flex; align-items:center; gap:8px;">
                         <i class="fas fa-folder-open"></i> <span>Add Folder</span>
                     </button>
                 </div>
@@ -936,7 +936,7 @@ setTimeout(function(){
                 </div>
                 <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:16px;">
                     <button class="btn" id="auto-time-align"><i class="fas fa-align-left"></i> Align to Existing</button>
-                    <button class="btn" id="auto-time-replace" style="background:#ff4d4f; border-color:#ff4d4f; color:#fff;"><i class="fas fa-file-import"></i> Replace All Lyrics</button>
+                    <button class="btn" id="auto-time-replace" style="background:#ff4d4f; border-color:#ff4d4f; color:var(--text-main);"><i class="fas fa-file-import"></i> Replace All Lyrics</button>
                     <button class="btn" id="auto-time-discard" style="color:var(--text-muted);">Discard</button>
                     </div>
                 </div>
@@ -1183,7 +1183,7 @@ setTimeout(function(){
                         <option value="flat">Flat</option>
                     </select>
                     <input type="text" id="eq-preset-name" placeholder="Preset name" style="width:100px; padding:4px 8px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:var(--text-main); font-size: calc(12px + var(--font-offset)); font-family:inherit;">
-                    <button id="eq-save-preset" style="padding:4px 10px; background:var(--accent); border:none; border-radius:4px; color:#fff; cursor:pointer; font-size: calc(12px + var(--font-offset)); font-family:inherit;">Save</button>
+                    <button id="eq-save-preset" style="padding:4px 10px; background:var(--accent); border:none; border-radius:4px; color:var(--text-main); cursor:pointer; font-size: calc(12px + var(--font-offset)); font-family:inherit;">Save</button>
                     <button id="eq-delete-preset" style="padding:4px 10px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:#e74c3c; cursor:pointer; font-size: calc(12px + var(--font-offset)); font-family:inherit;">Delete</button>
                     <button id="eq-reset" style="padding:4px 10px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:var(--text-main); cursor:pointer; font-size: calc(12px + var(--font-offset)); font-family:inherit;">Reset</button>
                 </div>
@@ -1698,7 +1698,7 @@ setTimeout(function(){
 
                             <!-- Write Metadata to Entire Library -->
                             <div style="margin-bottom:12px;">
-                                <button class="btn" id="library-write-metadata" style="display:flex; align-items:center; gap:8px; padding:10px 16px; background:#c0392b; border:0; border-radius:6px; color:#fff; cursor:pointer; font-size: calc(14px + var(--font-offset));">
+                                <button class="btn" id="library-write-metadata" style="display:flex; align-items:center; gap:8px; padding:10px 16px; background:#c0392b; border:0; border-radius:6px; color:var(--text-main); cursor:pointer; font-size: calc(14px + var(--font-offset));">
                                     <i class="fas fa-pen-to-square"></i> <span>Write Metadata to Entire Library</span>
                                 </button>
                                 <p style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted); margin:4px 0 0 28px; line-height:1.4;">Writes all database metadata changes back to the audio files themselves. Use after editing tags to keep files in sync.</p>
@@ -1712,7 +1712,7 @@ setTimeout(function(){
                 <!-- Themes Tab -->
                 <div class="settings-tab-panel" data-tab-panel="themes">
                     <div style="background:var(--bg-panel); padding:14px; border-radius:var(--radius-md); border:1px solid var(--border); margin-bottom:16px;">
-                        <div class="theme-section-label"><i class="fas fa-palette" style="margin-right:4px;"></i> Theme</div>
+                        <div class="theme-section-label"><i class="fas fa-palette" style="margin-right:4px;"></i> Default Themes</div>
                         <div class="theme-grid">
                             <div class="theme-swatch" data-theme="aria">
                                 <div class="theme-swatch-colors">
@@ -1795,7 +1795,12 @@ setTimeout(function(){
                                 <div class="theme-swatch-label">Rose</div>
                             </div>
                         </div>
+                        <div id="presets-list" style="display:none; margin:16px 0;">
+                            <div class="theme-section-label"><i class="fas fa-brush" style="margin-right:4px;"></i> Custom Themes</div>
+                            <div id="presets-grid" class="theme-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom:0;"></div>
+                        </div>
                         <div class="custom-theme-panel" id="custom-theme-panel">
+                            <div class="theme-section-label" style="margin-bottom:10px;"><i class="fas fa-sliders" style="margin-right:4px;"></i> Theme Colors</div>
                             <div class="custom-theme-row">
                                 <span class="custom-theme-label">Background</span>
                                 <input type="color" id="custom-bg-dark" value="#0f0f11">
@@ -1834,12 +1839,8 @@ setTimeout(function(){
                             </div>
                             <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:6px; display:flex; gap:6px; align-items:center;">
                                 <input type="text" id="preset-name-input" placeholder="Preset name..." style="flex:1; padding:6px 10px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:4px; font-size: calc(15px + var(--font-offset)); outline:none;">
-                                <button class="btn" id="save-preset-btn" style="padding:6px 12px; font-size: calc(15px + var(--font-offset)); background:var(--accent); color:#fff; border:none; border-radius:4px; cursor:pointer; white-space:nowrap;"><i class="fas fa-save"></i> Save</button>
+                                <button class="btn" id="save-preset-btn" style="padding:6px 12px; font-size: calc(15px + var(--font-offset)); background:var(--accent); color:var(--text-main); border:none; border-radius:4px; cursor:pointer; white-space:nowrap;"><i class="fas fa-save"></i> Save</button>
                             </div>
-                        </div>
-                        <div id="presets-list" style="display:none; margin-top:12px;">
-                            <div class="theme-section-label"><i class="fas fa-bookmark"></i> Saved Presets</div>
-                            <div id="presets-grid" class="theme-grid" style="grid-template-columns: repeat(3, 1fr);"></div>
                         </div>
                     </div>
                 </div>
@@ -2029,7 +2030,7 @@ setTimeout(function(){
             </p>
             <div style="display:flex; gap:8px; justify-content:flex-end;">
                 <button class="btn" id="reset-confirm-cancel" style="background:var(--bg-dark); border:1px solid var(--border);">Cancel</button>
-                <button class="btn" id="reset-confirm-ok" style="background:#c0392b; border:1px solid #a93226; color:#fff;">Uninstall</button>
+                <button class="btn" id="reset-confirm-ok" style="background:#c0392b; border:1px solid #a93226; color:var(--text-main);">Uninstall</button>
             </div>
         </div>
     </div>
@@ -2141,7 +2142,7 @@ setTimeout(function(){
                 </button>
                 <div style="display:flex; gap:8px;">
                     <button class="btn" id="book-files-cancel" style="padding:8px 14px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; font-size: calc(13px + var(--font-offset));">Cancel</button>
-                    <button class="btn" id="book-files-save" style="padding:8px 14px; background:var(--accent); border:0; border-radius:6px; color:#fff; cursor:pointer; font-size: calc(13px + var(--font-offset)); font-weight:500;">Save</button>
+                    <button class="btn" id="book-files-save" style="padding:8px 14px; background:var(--accent); border:0; border-radius:6px; color:var(--text-main); cursor:pointer; font-size: calc(13px + var(--font-offset)); font-weight:500;">Save</button>
                 </div>
             </div>
         </div>
@@ -2206,7 +2207,7 @@ setTimeout(function(){
                 <!-- Wikipedia Search -->
                 <div style="margin-bottom:16px;">
                     <div style="display:flex; gap:6px; align-items:center;">
-                        <input type="text" id="audiobook-edit-wiki-search" placeholder="Search Wikipedia..." style="flex:1; background:var(--bg-dark); color:var(--text-main); border:1px solid var(--border); border-radius:6px; padding:6px 10px; font-size: calc(13px + var(--font-offset)); outline:none; font-family:inherit;">
+                        <input type="text" id="audiobook-edit-wiki-search" placeholder="Search Wikipedia or paste a Wikipedia link..." style="flex:1; background:var(--bg-dark); color:var(--text-main); border:1px solid var(--border); border-radius:6px; padding:6px 10px; font-size: calc(13px + var(--font-offset)); outline:none; font-family:inherit;">
                         <button class="btn" id="audiobook-edit-wiki-btn" style="padding:6px 12px; font-size: calc(13px + var(--font-offset));"><i class="fas fa-search"></i> Search</button>
                     </div>
                     <div id="audiobook-edit-wiki-results" style="display:none; margin-top:6px; background:var(--bg-panel); border:1px solid var(--border); border-radius:6px; max-height:200px;"></div>
@@ -2215,7 +2216,7 @@ setTimeout(function(){
                 <!-- Actions -->
                 <div style="display:flex; gap:8px; justify-content:flex-end;">
                     <button class="btn" id="audiobook-edit-cancel">Cancel</button>
-                    <button class="btn" id="audiobook-edit-write" style="background:#c0392b; border:0; color:#fff;"><i class="fas fa-pen-to-square"></i> Write</button>
+                    <button class="btn" id="audiobook-edit-write" style="background:#c0392b; border:0; color:var(--text-main);"><i class="fas fa-pen-to-square"></i> Write</button>
                     <button class="btn btn-primary" id="audiobook-edit-save"><i class="fas fa-save"></i> Save</button>
                 </div>
             </div>
@@ -2300,7 +2301,7 @@ setTimeout(function(){
                 <div style="margin-bottom:16px;">
                     <label style="display:block; font-size: calc(13px + var(--font-offset)); font-weight:600; color:var(--text-main); margin-bottom:6px;">Search Wikipedia</label>
                     <div style="display:flex; gap:8px; margin-bottom:8px;">
-                        <input type="text" id="artist-edit-wiki-search" placeholder="Search Wikipedia for description..." style="flex:1; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; padding:6px 10px; font-size: calc(13px + var(--font-offset)); color:var(--text-main); font-family:inherit; outline:none;">
+                        <input type="text" id="artist-edit-wiki-search" placeholder="Search Wikipedia or paste a Wikipedia link..." style="flex:1; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; padding:6px 10px; font-size: calc(13px + var(--font-offset)); color:var(--text-main); font-family:inherit; outline:none;">
                         <button class="btn" id="artist-edit-wiki-btn"><i class="fas fa-search"></i> Search</button>
                     </div>
                     <div id="artist-edit-wiki-results" style="display:none; max-height:180px;"></div>

@@ -218,7 +218,7 @@ function confirmDeleteCard(card: HTMLElement, id: number): void {
     actions.style.cssText = 'display:flex; gap:6px; margin-top:6px;';
     const yes = document.createElement('button');
     yes.textContent = 'Yes';
-    yes.style.cssText = 'flex:1; background:var(--accent); color:#fff; border:0; border-radius:4px; padding:4px 8px; cursor:pointer; font-size:calc(12px + var(--font-offset));';
+    yes.style.cssText = 'flex:1; background:var(--accent); color:var(--text-main); border:0; border-radius:4px; padding:4px 8px; cursor:pointer; font-size:calc(12px + var(--font-offset));';
     const no = document.createElement('button');
     no.textContent = 'Cancel';
     no.style.cssText = 'flex:1; background:var(--bg-dark); color:var(--text-main); border:1px solid var(--border); border-radius:4px; padding:4px 8px; cursor:pointer; font-size:calc(12px + var(--font-offset));';

@@ -109,13 +109,6 @@ export function mountBookToolsPanel(
                 <button class="tool-btn primary" id="tool-play-now">
                     <i class="fas fa-play"></i> Play Now
                 </button>
-                <button class="tool-btn" id="tool-transcribe" disabled title="Coming soon">
-                    <i class="fas fa-microphone"></i> Transcribe
-                </button>
-                <label class="tool-checkbox" title="Coming soon">
-                    <input type="checkbox" id="tool-transcribe-while-playing" disabled>
-                    <span>Transcribe while playing</span>
-                </label>
                 <div style="margin-left:auto; display:flex; align-items:center; gap:6px;">
                     <button class="tool-font-btn" id="tool-book-select" style="min-width:120px; justify-content:space-between;">
                         <span id="tool-book-name">Select Book</span>
