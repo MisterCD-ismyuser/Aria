@@ -3011,6 +3011,11 @@ class WebBridge(QObject):
             window = self.parent() if hasattr(self, 'parent') else None
             if window and hasattr(window, 'setWindowIcon'):
                 window.setWindowIcon(icon)
+            try:
+                from app.desktop_integration import install_icon_svg
+                install_icon_svg(svg)
+            except Exception as e:
+                print(f"[Taskbar] icon file failed: {e}")
         except Exception as e:
             print(f"[Taskbar] icon failed: {e}")
 

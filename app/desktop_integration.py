@@ -73,20 +73,84 @@ def _source_icon() -> Path | None:
     return cand if cand.is_file() else None
 
 
-def _refresh_caches(apps_dir: Path, icon_dir: Path) -> None:
+def _notify_icons_changed() -> None:
+    """Ask KDE apps to drop cached icon pixmaps without restarting Plasma."""
+    if not shutil.which("dbus-send"):
+        return
+    try:
+        subprocess.run(
+            [
+                "dbus-send", "--session", "--type=signal",
+                "/KIconLoader", "org.kde.KIconLoader.iconChanged", "int32:0",
+            ],
+            capture_output=True,
+            timeout=5,
+            env=clean_env(),
+        )
+    except Exception:
+        pass
+
+
+def _refresh_icon_cache(icon_dir: Path) -> None:
     for cmd in (
-        ["update-desktop-database", str(apps_dir)],
-        ["gtk-update-icon-cache", "-t", str(icon_dir)],
+        ["gtk-update-icon-cache", "-f", "-t", str(icon_dir)],
     ):
         try:
             subprocess.run(
                 cmd,
                 capture_output=True,
-                timeout=10,
+                timeout=20,
                 env=clean_env(),
             )
         except Exception:
             pass
+    for name in ("kbuildsycoca6", "kbuildsycoca5"):
+        exe = shutil.which(name)
+        if not exe:
+            continue
+        try:
+            subprocess.run(
+                [exe, "--noincremental"],
+                capture_output=True,
+                timeout=20,
+                env=clean_env(),
+            )
+        except Exception:
+            pass
+        break
+    _notify_icons_changed()
+
+
+def _refresh_caches(apps_dir: Path, icon_dir: Path) -> None:
+    try:
+        subprocess.run(
+            ["update-desktop-database", str(apps_dir)],
+            capture_output=True,
+            timeout=10,
+            env=clean_env(),
+        )
+    except Exception:
+        pass
+    _refresh_icon_cache(icon_dir)
+
+
+def install_icon_svg(svg: str) -> bool:
+    """Install a themed SVG as the launcher icon used by the desktop shell."""
+    icon_dir = _xdg_data_home() / "icons" / "hicolor" / "scalable" / "apps"
+    icon_file = icon_dir / ICON_NAME
+    try:
+        data = svg.encode("utf-8")
+        if icon_file.is_file() and icon_file.read_bytes() == data:
+            return False
+        icon_dir.mkdir(parents=True, exist_ok=True)
+        tmp = icon_file.with_name(icon_file.name + ".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(icon_file)
+    except Exception as e:
+        logger.warning("[Desktop] failed to install themed icon: %s", e)
+        return False
+    _refresh_icon_cache(icon_dir)
+    return True
 
 
 def ensure_menu_entry() -> bool:
@@ -121,7 +185,7 @@ def ensure_menu_entry() -> bool:
     src_icon = _source_icon()
     if src_icon is not None:
         try:
-            if not icon_file.is_file() or icon_file.read_bytes() != src_icon.read_bytes():
+            if not icon_file.is_file():
                 icon_dir.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src_icon, icon_file)
                 changed = True
