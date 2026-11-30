@@ -239,43 +239,204 @@ def _read_mp3_tags(path: Path, extract_cover: bool = False) -> dict:
     return {key: value for key, value in tags.items() if value}
 
 
-def extract_covers(files: list[dict]) -> dict:
-    groups: dict[tuple[str, str], list[dict]] = {}
+_VORBIS_TAG_MAP = {
+    "title": "title",
+    "artist": "artist",
+    "album": "album",
+    "albumartist": "album_artist",
+    "album artist": "album_artist",
+    "tracknumber": "track_num",
+    "track": "track_num",
+    "discnumber": "disc_num",
+    "disc": "disc_num",
+    "date": "year",
+    "year": "year",
+    "genre": "genre",
+    "bpm": "bpm",
+    "key": "key",
+    "initialkey": "key",
+}
+
+
+def _parse_vorbis_comments(data: bytes) -> dict:
+    tags: dict = {}
+    try:
+        pos = 0
+        vendor_len = int.from_bytes(data[pos:pos + 4], "little")
+        pos += 4 + vendor_len
+        count = int.from_bytes(data[pos:pos + 4], "little")
+        pos += 4
+        for _ in range(max(0, count)):
+            length = int.from_bytes(data[pos:pos + 4], "little")
+            pos += 4
+            entry = data[pos:pos + length].decode("utf-8", errors="replace")
+            pos += length
+            if "=" not in entry:
+                continue
+            key, value = entry.split("=", 1)
+            mapped = _VORBIS_TAG_MAP.get(key.strip().lower())
+            value = value.strip()
+            if mapped and value:
+                tags.setdefault(mapped, value)
+    except Exception:
+        return {}
+    return tags
+
+
+def _read_flac_tags(path: Path) -> dict:
+    """Read Vorbis comments from a FLAC metadata block."""
+    try:
+        with path.open("rb") as handle:
+            if handle.read(4) != b"fLaC":
+                return {}
+            while True:
+                header = handle.read(4)
+                if len(header) < 4:
+                    break
+                last = bool(header[0] & 0x80)
+                block_type = header[0] & 0x7F
+                length = int.from_bytes(header[1:4], "big")
+                if block_type == 4:
+                    return _parse_vorbis_comments(handle.read(length))
+                handle.seek(length, os.SEEK_CUR)
+                if last:
+                    break
+    except Exception:
+        return {}
+    return {}
+
+
+_COVER_NAMES = {
+    "cover.jpg", "cover.jpeg", "cover.png",
+    "folder.jpg", "folder.jpeg", "folder.png",
+    "front.jpg", "front.jpeg", "front.png",
+    "album.jpg", "album.jpeg", "album.png",
+    "albumart.jpg", "albumart.jpeg", "albumart.png",
+    "artwork.jpg", "artwork.jpeg", "artwork.png",
+}
+_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _local_cover(folder: Path) -> str:
+    """Find a cover image stored beside the audio files."""
+    try:
+        images: list[Path] = []
+        by_name: dict[str, Path] = {}
+        for entry in folder.iterdir():
+            if not entry.is_file() or entry.suffix.lower() not in _IMAGE_EXTS:
+                continue
+            images.append(entry)
+            by_name.setdefault(entry.name.casefold(), entry)
+    except OSError:
+        return ""
+    for name in _COVER_NAMES:
+        found = by_name.get(name)
+        if found:
+            return str(found)
+    if not images:
+        return ""
+    try:
+        images.sort(key=lambda item: item.stat().st_size, reverse=True)
+    except OSError:
+        pass
+    return str(images[0])
+
+
+def _parse_flac_picture(data: bytes) -> tuple[bytes, str] | None:
+    try:
+        mime_len = int.from_bytes(data[4:8], "big")
+        pos = 8
+        mime = data[pos:pos + mime_len].decode("latin-1", errors="replace").lower()
+        pos += mime_len
+        desc_len = int.from_bytes(data[pos:pos + 4], "big")
+        pos += 4 + desc_len
+        pos += 16  # width, height, depth, colors
+        data_len = int.from_bytes(data[pos:pos + 4], "big")
+        pos += 4
+        picture = data[pos:pos + data_len]
+        if not picture:
+            return None
+        if "png" in mime:
+            ext = ".png"
+        elif "webp" in mime:
+            ext = ".webp"
+        elif "jpeg" in mime or "jpg" in mime:
+            ext = ".jpg"
+        else:
+            ext = ".img"
+        return picture, ext
+    except Exception:
+        return None
+
+
+def _read_flac_cover(path: Path) -> tuple[bytes, str] | None:
+    try:
+        with path.open("rb") as handle:
+            if handle.read(4) != b"fLaC":
+                return None
+            while True:
+                header = handle.read(4)
+                if len(header) < 4:
+                    break
+                last = bool(header[0] & 0x80)
+                block_type = header[0] & 0x7F
+                length = int.from_bytes(header[1:4], "big")
+                if block_type == 6:
+                    return _parse_flac_picture(handle.read(length))
+                handle.seek(length, os.SEEK_CUR)
+                if last:
+                    break
+    except Exception:
+        return None
+    return None
+
+
+def extract_covers(files: list[dict], cancel_event=None) -> dict:
+    groups: dict[str, list[dict]] = {}
     for item in files or []:
         path = Path(str(item.get("path") or ""))
-        if path.suffix.lower() != ".mp3":
+        if not path.name:
             continue
-        artist = str(item.get("artist") or "").strip().casefold()
-        album = str(item.get("album") or "").strip().casefold()
-        if album:
-            key = (artist, album)
-        else:
-            key = ("", str(Path(str(item.get("rel_path") or "")).parent).casefold())
-        groups.setdefault(key, []).append(item)
+        groups.setdefault(str(path.parent), []).append(item)
 
     covers: dict = {}
-    for group in groups.values():
+    for folder_text, group in groups.items():
         if cancel_event is not None and cancel_event.is_set():
             return covers
-        cover_path = ""
-        for item in group:
-            if cancel_event is not None and cancel_event.is_set():
-                return covers
-            path = Path(str(item.get("path") or ""))
-            try:
-                tags = _read_mp3_tags(path, extract_cover=True)
-                data = tags.get("__cover_data")
+        folder = Path(folder_text)
+        cover_path = _local_cover(folder)
+        if not cover_path:
+            for item in group:
+                if cancel_event is not None and cancel_event.is_set():
+                    return covers
+                path = Path(str(item.get("path") or ""))
+                suffix = path.suffix.lower()
+                data: bytes | bytearray = b""
+                ext = ".jpg"
+                try:
+                    if suffix == ".mp3":
+                        tags = _read_mp3_tags(path, extract_cover=True)
+                        data = tags.get("__cover_data") or b""
+                        ext = str(tags.get("__cover_ext") or ".jpg")
+                    elif suffix == ".flac":
+                        picture = _read_flac_cover(path)
+                        if picture:
+                            data, ext = picture
+                except Exception:
+                    continue
                 if not isinstance(data, (bytes, bytearray)) or not data:
                     continue
-                ext = str(tags.get("__cover_ext") or ".jpg")
-                cover_path = _save_cover(bytes(data), ext)
+                try:
+                    cover_path = _save_cover(bytes(data), ext)
+                except Exception:
+                    cover_path = ""
                 break
-            except Exception:
-                continue
         if not cover_path:
             continue
         for item in group:
-            covers[str(item.get("rel_path") or "")] = cover_path
+            rel_path = str(item.get("rel_path") or "")
+            if rel_path:
+                covers[rel_path] = cover_path
     return covers
 
 
@@ -290,7 +451,13 @@ def _file_entry(root: Path, path: Path, extract_cover: bool = False) -> dict:
     elif len(dirs) == 1:
         album = dirs[0]
     title = _clean_title(path.name)
-    tags = _read_mp3_tags(path, extract_cover=extract_cover) if path.suffix.lower() == ".mp3" else {}
+    suffix = path.suffix.lower()
+    if suffix == ".mp3":
+        tags = _read_mp3_tags(path, extract_cover=extract_cover)
+    elif suffix == ".flac":
+        tags = _read_flac_tags(path)
+    else:
+        tags = {}
     cover_data = tags.pop("__cover_data", b"")
     cover_ext = str(tags.pop("__cover_ext", ".jpg") or ".jpg")
     cover_path = ""

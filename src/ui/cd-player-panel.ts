@@ -134,6 +134,7 @@ function renderQueue(state: CdState): void {
           ${coverUrl
             ? `<img class="lmp-cover-img" src="${esc(coverUrl)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="album-icon lmp-cover-icon" style="display:none;"></i>`
             : `<i class="album-icon lmp-cover-icon"></i>`}
+          ${!isCurrent ? `<div class="lmp-cover-play"><i class="fas fa-play"></i></div>` : ""}
         </div>
         <div class="lmp-card-meta">
           <div class="lmp-card-title">${esc(title)}</div>
@@ -248,12 +249,13 @@ function bind(panel: HTMLElement): void {
       render(getCdState());
       return;
     }
-    const row = target.closest<HTMLElement>("[data-cdp-track]");
-    if (row?.dataset.cdpTrack != null) {
-      const index = Number(row.dataset.cdpTrack);
-      if (getCdState().fileQueueActive) void playCdFile(index);
-      else void playCdQueueIndex(index);
-    }
+    const cover = target.closest<HTMLElement>(".cdp-queue-card .lmp-cover-sm");
+    if (!cover) return;
+    const row = cover.closest<HTMLElement>("[data-cdp-track]");
+    if (!row || row.classList.contains("lmp-current")) return;
+    const index = Number(row.dataset.cdpTrack);
+    if (getCdState().fileQueueActive) void playCdFile(index);
+    else void playCdQueueIndex(index);
   });
 
   panel.addEventListener("dragstart", (event) => {

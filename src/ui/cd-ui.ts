@@ -6,6 +6,7 @@
 // route/section shell.
 
 import * as bridge from "../../bridge.js";
+import * as config from "../../config.js";
 import {
   applyCdFileCovers,
   subscribeCd,
@@ -52,8 +53,10 @@ let _dataScanRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let _dataScanUnwatch: (() => void) | null = null;
 let _dataCoversUnwatch: (() => void) | null = null;
 let _dataScanHooked = false;
-let _dataDragFrom = -1;
-let _dataDragTo = -1;
+let _selectionKind: "audio" | "data" | "" = "";
+let _selectionKey = "";
+let _selectedRows = new Set<number>();
+let _selectionAnchor = -1;
 
 const TEMPLATE = `
 <div class="cd-page">
@@ -327,7 +330,7 @@ function playDataFiles(files: any[], startIndex = 0): void {
 
 function renderDataTrackTable(files: any[]): string {
   const rows = files.map((file, index) => `
-    <tr data-cd-data-index="${index}" draggable="true" title="Double-click to play ${esc(file.title || file.name || "")}">
+    <tr data-cd-data-index="${index}" title="Double-click to play ${esc(file.title || file.name || "")}">
       <td class="cd-track-number">${index + 1}</td>
       <td class="cd-track-title">${esc(file.title || file.name || "")}</td>
       <td class="cd-track-artist-cell">${esc(file.artist || "")}</td>
@@ -337,7 +340,7 @@ function renderDataTrackTable(files: any[]): string {
   return `
     <table class="cd-track-table">
       <thead>
-        <tr><th class="cd-track-number">#</th><th>Title</th><th class="cd-track-artist-cell">Artist</th><th class="cd-track-artist-cell">Album</th><th class="cd-track-duration">Size</th></tr>
+        <tr><th class="cd-track-number" data-col="num">#</th><th data-col="title">Title</th><th class="cd-track-artist-cell" data-col="artist">Artist</th><th class="cd-track-artist-cell" data-col="album">Album</th><th class="cd-track-duration" data-col="size">Size</th></tr>
       </thead>
       <tbody>${rows}</tbody>
     </table>`;
@@ -362,7 +365,7 @@ function renderTrackTable(drive: CdDrive, meta: CdMetadata | null): string {
   return `
     <table class="cd-track-table">
       <thead>
-        <tr><th class="cd-track-number">#</th><th>Title</th><th class="cd-track-artist-cell">Artist</th><th class="cd-track-duration">Duration</th></tr>
+        <tr><th class="cd-track-number" data-col="num">#</th><th data-col="title">Title</th><th class="cd-track-artist-cell" data-col="artist">Artist</th><th class="cd-track-duration" data-col="duration">Duration</th></tr>
       </thead>
       <tbody>${rows}</tbody>
     </table>`;
@@ -508,7 +511,7 @@ function renderDiscBody(state: CdState): void {
               <div class="cd-disc-facts cd-disc-stats">
                 <span>${files.length} audio file${files.length === 1 ? "" : "s"}</span>
               </div>
-              <p class="cd-disc-hint">Double-click a track to play it. Drag tracks to change the play order.</p>
+              <p class="cd-disc-hint">Double-click a track to play it, or use Play All.</p>
             </div>
             <div class="cd-disc-actions cd-disc-actions-simple">
               <button class="btn btn-primary" data-cd-action="play-data-all"><i class="fas fa-play"></i> Play All</button>
@@ -569,8 +572,17 @@ function render(): void {
   ].join("|");
   if (key === _lastRenderKey) return;
   _lastRenderKey = key;
+  const nextSelectionKey = selectionKey(state);
+  if (nextSelectionKey !== _selectionKey) {
+    _selectionKey = nextSelectionKey;
+    _selectedRows.clear();
+    _selectionAnchor = -1;
+    _selectionKind = "";
+  }
   renderDriveBar(state);
   renderDiscBody(state);
+  applyCdSelection();
+  mountCdColumnResize();
 }
 
 function maybeLookup(state: CdState): void {
@@ -647,73 +659,142 @@ function applyPendingBurnQueue(): void {
   flushCdBurnQueue();
 }
 
-function selectCdRow(row: HTMLElement): void {
-  document.querySelectorAll<HTMLElement>("#cd-disc-body tr.cd-row-selected")
-    .forEach((el) => el.classList.remove("cd-row-selected"));
-  row.classList.add("cd-row-selected");
+function selectionKey(state: CdState): string {
+  const drive = state.activeDrive;
+  return drive
+    ? `${drive.device}|${drive.disc_id || drive.label || ""}|${drive.media_size_bytes || 0}|${drive.media_kind}`
+    : "";
 }
 
-function clearDataDragMarks(): void {
-  document.querySelectorAll<HTMLElement>(".cd-track-table tbody tr.cd-row-drag-over")
-    .forEach((el) => el.classList.remove("cd-row-drag-over"));
-}
-
-function onDataDragStart(event: DragEvent): void {
-  const target = event.target as HTMLElement;
-  const row = target.closest<HTMLElement>("[data-cd-data-index]");
-  if (!row || !Array.isArray(_dataScan?.files)) return;
-  _dataDragFrom = Number(row.dataset.cdDataIndex);
-  _dataDragTo = -1;
-  row.classList.add("cd-row-dragging");
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", "cd-data-reorder");
+function applyCdSelection(): void {
+  const rows = document.querySelectorAll<HTMLElement>("#cd-disc-body .cd-track-table tbody tr");
+  for (const row of Array.from(rows)) {
+    let index: number | null = null;
+    if (_selectionKind === "data" && row.dataset.cdDataIndex != null) {
+      index = Number(row.dataset.cdDataIndex);
+    } else if (_selectionKind === "audio" && row.dataset.cdTrackIndex != null) {
+      index = Number(row.dataset.cdTrackIndex);
+    }
+    row.classList.toggle("cd-row-selected", index != null && _selectedRows.has(index));
   }
 }
 
-function onDataDragOver(event: DragEvent): void {
-  if (_dataDragFrom < 0) return;
-  const target = event.target as HTMLElement;
-  const row = target.closest<HTMLElement>("[data-cd-data-index]");
-  if (!row) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-  clearDataDragMarks();
-  row.classList.add("cd-row-drag-over");
-  _dataDragTo = Number(row.dataset.cdDataIndex);
+function handleCdRowClick(row: HTMLElement, kind: "audio" | "data", index: number, event: Event): void {
+  const mouse = event as MouseEvent;
+  const multi = mouse.ctrlKey || mouse.metaKey;
+  const range = mouse.shiftKey;
+  if (_selectionKind !== kind) {
+    _selectedRows.clear();
+    _selectionAnchor = -1;
+    _selectionKind = kind;
+  }
+  if (multi) {
+    if (_selectedRows.has(index)) _selectedRows.delete(index);
+    else _selectedRows.add(index);
+    _selectionAnchor = index;
+  } else if (range && _selectionAnchor >= 0) {
+    const start = Math.min(_selectionAnchor, index);
+    const end = Math.max(_selectionAnchor, index);
+    _selectedRows = new Set<number>();
+    for (let i = start; i <= end; i += 1) _selectedRows.add(i);
+  } else {
+    _selectedRows = new Set<number>([index]);
+    _selectionAnchor = index;
+  }
+  applyCdSelection();
 }
 
-function onDataDrop(event: DragEvent): void {
-  if (_dataDragFrom < 0) return;
-  event.preventDefault();
-  const files = _dataScan?.files;
-  const from = _dataDragFrom;
-  const to = _dataDragTo;
-  clearDataDragMarks();
-  document.querySelectorAll<HTMLElement>(".cd-track-table tbody tr.cd-row-dragging")
-    .forEach((el) => el.classList.remove("cd-row-dragging"));
-  _dataDragFrom = -1;
-  _dataDragTo = -1;
-  if (!Array.isArray(files) || from < 0 || to < 0 || from === to) return;
-  const [moved] = files.splice(from, 1);
-  files.splice(to, 0, moved);
-  _lastRenderKey = "";
-  render();
+function setCdColWidth(el: HTMLElement, width: number): void {
+  el.style.width = `${width}px`;
+  el.style.minWidth = `${width}px`;
 }
 
-function onDataDragEnd(): void {
-  clearDataDragMarks();
-  document.querySelectorAll<HTMLElement>(".cd-track-table tbody tr.cd-row-dragging")
-    .forEach((el) => el.classList.remove("cd-row-dragging"));
-  _dataDragFrom = -1;
-  _dataDragTo = -1;
+function applySavedCdColumnWidths(table: HTMLTableElement): void {
+  const widths = config.get("cd_col_widths", {}) || {};
+  const ths = Array.from(table.querySelectorAll<HTMLTableCellElement>("thead th"));
+  const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+  ths.forEach((th, index) => {
+    const key = th.dataset.col;
+    const width = Number(widths[key]);
+    if (!key || !Number.isFinite(width) || width <= 0) return;
+    setCdColWidth(th, width);
+    for (const row of rows) {
+      const td = row.children[index] as HTMLElement | undefined;
+      if (td) setCdColWidth(td, width);
+    }
+  });
+}
+
+function mountCdColumnResize(): void {
+  const table = document.querySelector<HTMLTableElement>("#cd-disc-body .cd-track-table");
+  if (!table) return;
+  applySavedCdColumnWidths(table);
+  const ths = Array.from(table.querySelectorAll<HTMLTableCellElement>("thead th"));
+  const widths = config.get("cd_col_widths", {}) || {};
+  ths.forEach((th, index) => {
+    if (index >= ths.length - 1) return;
+    if (th.querySelector(".th-resize-handle")) return;
+    const nextTh = ths[index + 1];
+    const key = th.dataset.col || `col${index}`;
+    const nextKey = nextTh.dataset.col || `col${index + 1}`;
+    const handle = document.createElement("div");
+    handle.className = "th-resize-handle";
+    th.appendChild(handle);
+
+    let startX = 0;
+    let startWidth = 0;
+    let nextStartWidth = 0;
+    let dragging = false;
+    let bodyCells: Array<HTMLElement | null> = [];
+    let nextBodyCells: Array<HTMLElement | null> = [];
+
+    const onMove = (event: MouseEvent) => {
+      if (!dragging) return;
+      const delta = event.clientX - startX;
+      const newWidth = Math.max(30, startWidth + delta);
+      const nextWidth = Math.max(30, nextStartWidth - delta);
+      setCdColWidth(th, newWidth);
+      setCdColWidth(nextTh, nextWidth);
+      for (const cell of bodyCells) if (cell) setCdColWidth(cell, newWidth);
+      for (const cell of nextBodyCells) if (cell) setCdColWidth(cell, nextWidth);
+      widths[key] = newWidth;
+      widths[nextKey] = nextWidth;
+    };
+
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove("active");
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      config.set("cd_col_widths", widths);
+    };
+
+    handle.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      startX = event.clientX;
+      startWidth = th.offsetWidth;
+      nextStartWidth = nextTh.offsetWidth;
+      dragging = true;
+      handle.classList.add("active");
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+      const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+      bodyCells = rows.map((row) => (row.children[index] as HTMLElement | undefined) || null);
+      nextBodyCells = rows.map((row) => (row.children[index + 1] as HTMLElement | undefined) || null);
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
+    });
+  });
 }
 
 function onDoubleClick(event: Event): void {
   const target = event.target as HTMLElement;
   const dataRow = target.closest<HTMLElement>("[data-cd-data-index]");
   if (dataRow?.dataset.cdDataIndex != null) {
-    selectCdRow(dataRow);
     const files: any[] = _dataScan?.files || [];
     const file = files[Number(dataRow.dataset.cdDataIndex)];
     if (file) void playCdFileOnly(file, _dataScan?.mount_point || "");
@@ -721,7 +802,6 @@ function onDoubleClick(event: Event): void {
   }
   const trackRow = target.closest<HTMLElement>("[data-cd-track-index]");
   if (trackRow?.dataset.cdTrackIndex != null) {
-    selectCdRow(trackRow);
     void playCdTrackOnly(Number(trackRow.dataset.cdTrackIndex));
   }
 }
@@ -740,12 +820,12 @@ function onClick(event: Event): void {
   }
   const dataRow = target.closest<HTMLElement>("[data-cd-data-index]");
   if (dataRow?.dataset.cdDataIndex != null) {
-    selectCdRow(dataRow);
+    handleCdRowClick(dataRow, "data", Number(dataRow.dataset.cdDataIndex), event);
     return;
   }
   const trackRow = target.closest<HTMLElement>("[data-cd-track-index]");
   if (trackRow?.dataset.cdTrackIndex != null) {
-    selectCdRow(trackRow);
+    handleCdRowClick(trackRow, "audio", Number(trackRow.dataset.cdTrackIndex), event);
     return;
   }
   const actionBtn = target.closest<HTMLElement>("[data-cd-action]");
@@ -819,10 +899,6 @@ export function mountDiscs(): void {
   section.innerHTML = TEMPLATE;
   section.addEventListener("click", onClick);
   section.addEventListener("dblclick", onDoubleClick);
-  section.addEventListener("dragstart", onDataDragStart);
-  section.addEventListener("dragover", onDataDragOver);
-  section.addEventListener("drop", onDataDrop);
-  section.addEventListener("dragend", onDataDragEnd);
   section.addEventListener("change", onChange as EventListener);
   hookDataScan();
   _unsub = subscribeCd(onStateChange);
