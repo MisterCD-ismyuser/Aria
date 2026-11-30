@@ -8,7 +8,6 @@ Old layout (everything in $XDG_CONFIG_HOME/Aria):
     caches/, artist_bio_cache.json,
     musicbrainz_cache.json, book_cache/      -> $XDG_CACHE_HOME/Aria  (~/.cache/Aria)
     smart_dj.log, mpris_instance             -> $XDG_STATE_HOME/Aria  (~/.local/state/Aria)
-    ai-venv/                                 -> $XDG_DATA_HOME/Aria
 
 The app also runs this automatically on startup, so running this script is
 optional but recommended before first launching the new build. It is

@@ -1,4 +1,4 @@
-"""AI backend — Demucs/Roformer vocal separation + multi-backend ASR transcription."""
+"""Auto-Time backend — Demucs/Roformer vocal separation + multi-backend ASR transcription."""
 
 import json
 import fnmatch
@@ -17,8 +17,8 @@ import numpy as np
 import soundfile as sf
 
 from app.gpu_detect import detect_gpu
-from app import ai_memory
-from app._binaries import resolve_ai_python, worker_script as worker_script_path, clean_env, ai_env
+from app import auto_time_memory
+from app._binaries import resolve_auto_time_python, worker_script as worker_script_path, clean_env, auto_time_env
 from app._model_sources import (
     hf_mirror,
     mirror_repo,
@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 def _worker_log_path(name: str) -> str:
-    """Persistent log for an AI worker subprocess (~/.local/share/Aria/<name>).
+    """Persistent log for an Auto-Time worker subprocess (~/.local/share/Aria/<name>).
 
     The app is often launched from a terminal that can close when a native crash
     takes the process down; writing worker stderr to a stable file means the
@@ -116,13 +116,13 @@ class _MemoryWatchdog(threading.Thread):
         self._stop_evt.set()
 
 
-def _ai_worker_env(threads=None, chunk_s=None) -> dict:
+def _auto_time_worker_env(threads=None, chunk_s=None) -> dict:
     """Worker environment with the CPU thread cap and chunk size for this run."""
-    env = ai_env()
+    env = auto_time_env()
     if threads is None:
-        threads = ai_memory.cpu_threads_setting()
-    env["ARIA_AI_THREADS"] = str(threads)
-    env["ARIA_AI_CHUNK_S"] = str(int(chunk_s or 0))
+        threads = auto_time_memory.cpu_threads_setting()
+    env["ARIA_AUTO_TIME_THREADS"] = str(threads)
+    env["ARIA_AUTO_TIME_CHUNK_S"] = str(int(chunk_s or 0))
     return env
 
 # ── Demucs models ──
@@ -516,12 +516,12 @@ def get_all_models_status() -> list:
     return models
 
 
-def _run_ai_python(code: str, *args, timeout: int = 3600) -> None:
-    """Run a snippet in the AI interpreter (the app process has no AI deps)."""
+def _run_auto_time_python(code: str, *args, timeout: int = 3600) -> None:
+    """Run a snippet in the Auto-Time interpreter (the app process has no Auto-Time deps)."""
     import subprocess
     r = subprocess.run(
-        [resolve_ai_python(), "-s", "-c", code, *args],
-        capture_output=True, text=True, timeout=timeout, env=ai_env(),
+        [resolve_auto_time_python(), "-s", "-c", code, *args],
+        capture_output=True, text=True, timeout=timeout, env=auto_time_env(),
     )
     if r.returncode != 0:
         detail = (r.stderr or r.stdout or "").strip()[-500:]
@@ -564,11 +564,11 @@ def _download_model_impl(model_key: str, progress_cb=None) -> dict:
         except Exception as e:
             return {"status": "error", "message": str(e)}
 
-    # Demucs models (run in the AI interpreter; the app process has no demucs)
+    # Demucs models (run in the Auto-Time interpreter; the app process has no demucs)
     if model_key in DEMUCS_MODELS:
         try:
             if src["kind"] == "dir":
-                _run_ai_python(
+                _run_auto_time_python(
                     "import sys\n"
                     "from pathlib import Path\n"
                     "from demucs.pretrained import get_model\n"
@@ -576,7 +576,7 @@ def _download_model_impl(model_key: str, progress_cb=None) -> dict:
                     model_key, src["value"])
             else:
                 mirror = hf_mirror()
-                _run_ai_python(
+                _run_auto_time_python(
                     "import sys\n"
                     "from demucs.pretrained import get_model\n"
                     "try:\n"
@@ -602,7 +602,7 @@ def _download_model_impl(model_key: str, progress_cb=None) -> dict:
                 if str(target) != src["value"] and not target.is_file():
                     shutil.copyfile(src["value"], target)
                 return {"status": "ok"}
-            _run_ai_python(
+            _run_auto_time_python(
                 "import os, sys\n"
                 "from audio_separator.separator import Separator\n"
                 "d = os.path.join(os.environ.get('XDG_CACHE_HOME', os.path.expanduser('~/.cache')), 'Aria', 'audio-separator')\n"
@@ -677,7 +677,7 @@ def delete_model(model_key: str) -> dict:
 def _configure_torch_gpu():
     """Configure PyTorch + MIOpen/cuDNN for best GPU performance.
 
-    Torch itself never loads in this process (AI runs in worker subprocesses),
+    Torch itself never loads in this process (Auto-Time runs in worker subprocesses),
     so we only log the detected platform here using torch-free GPU detection."""
     try:
         info = detect_gpu()
@@ -738,7 +738,7 @@ def _snapshot_download_with_fallback(repo: str, mirror: str = "",
                                      progress_cb=None) -> str:
     """Download an HF repo into the shared cache, streaming byte progress.
 
-    The app process has no huggingface_hub, so this runs in the AI interpreter.
+    The app process has no huggingface_hub, so this runs in the Auto-Time interpreter.
     Mirrors first, then upstream. progress_cb(done_bytes, total_bytes).
     """
     import subprocess
@@ -754,13 +754,13 @@ def _snapshot_download_with_fallback(repo: str, mirror: str = "",
     for c in candidates:
         try:
             proc = subprocess.Popen(
-                [resolve_ai_python(), "-s", "-c", _SNAPSHOT_PROGRESS_CODE, c],
+                [resolve_auto_time_python(), "-s", "-c", _SNAPSHOT_PROGRESS_CODE, c],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, env=ai_env(),
+                text=True, env=auto_time_env(),
             )
         except Exception as e:
             last = str(e)
-            print(f"[AI] download failed from {c} ({e})", flush=True)
+            print(f"[Auto-Time] download failed from {c} ({e})", flush=True)
             continue
         tail = []
         for line in proc.stdout:
@@ -780,12 +780,12 @@ def _snapshot_download_with_fallback(repo: str, mirror: str = "",
         if rc == 0:
             return c
         last = " | ".join(tail[-3:])
-        print(f"[AI] download failed from {c} ({last})", flush=True)
+        print(f"[Auto-Time] download failed from {c} ({last})", flush=True)
     raise RuntimeError(f"model download failed for {repo}: {last}")
 
 
 def _probe_torch_info():
-    """Query the AI Python environment for its installed torch variant.
+    """Query the Auto-Time Python environment for its installed torch variant.
 
     Runs as a tiny subprocess so the app's own process never imports torch
     (which would conflict with QWebEngine's GPU and can't work in a bundled
@@ -809,9 +809,9 @@ def _probe_torch_info():
     )
     try:
         out = subprocess.run(
-            [resolve_ai_python(), "-s", "-c", probe],
+            [resolve_auto_time_python(), "-s", "-c", probe],
             capture_output=True, text=True, timeout=30,
-            env=ai_env(),
+            env=auto_time_env(),
         )
         stdout = (out.stdout or "").strip()
         if not stdout:
@@ -823,19 +823,24 @@ def _probe_torch_info():
 
 
 def _norm_variant(v):
-    """Normalize torch variant spellings for comparison.
+    """Normalize torch/GPU variant spellings for comparison.
 
-    The probe reports 'cuda12.4' (built from torch.version.cuda), the GPU
-    detector reports 'cu124'. Same thing, different notation - and the old
-    raw string compare declared a perfectly good install "doesn't match",
-    re-showing the installer on every cold start.
-    'cuda12.4'/'cuda124'/'cu124' -> 'cu124'; 'cpu'/'rocm6.2' pass through
-    (dots stripped, symmetric on both sides).
+    The probe reports e.g. 'rocm7.0.5' (from torch.version.hip) or
+    'cuda12.4' (from torch.version.cuda), while the detector reports
+    'rocm7.0' or 'cu124'. Compare on the accelerator family + major.minor,
+    so a ROCm patch release does not look like a mismatched install and
+    trigger a multi-GB reinstall.
     """
-    s = str(v or "").lower().replace("+", "")
+    s = str(v or "").lower().replace("+", "").strip()
     if s.startswith("cuda"):
-        s = "cu" + s[4:]
+        return "cu" + s[4:].replace(".", "")
+    if s.startswith("rocm"):
+        match = re.match(r"rocm(\d+)(?:\.(\d+))?", s)
+        if match:
+            return f"rocm{match.group(1)}.{match.group(2) or '0'}"
+        return s
     return s.replace(".", "")
+
 
 
 def check_torch_status():
@@ -876,7 +881,7 @@ def check_torch_status():
 
 
 def _get_device():
-    """Auto-detect best available device for PyTorch, honoring the ai_device
+    """Auto-detect best available device for PyTorch, honoring the auto_time_device
     config override (auto/cuda/cpu). Uses torch-free GPU detection so the
     app's own process never imports torch."""
     try:
@@ -884,7 +889,7 @@ def _get_device():
         cfg = _CONFIG_FILE
         if cfg.is_file():
             data = json.loads(cfg.read_text(encoding="utf-8"))
-            forced = str(data.get("ai_device") or "auto").lower()
+            forced = str(data.get("auto_time_device") or "auto").lower()
             if forced in ("cuda", "cpu"):
                 return forced
     except Exception:
@@ -902,10 +907,10 @@ def _get_device():
 
 
 def _detect_backends():
-    """Detect which ASR backends are installed in the AI Python environment.
+    """Detect which ASR backends are installed in the Auto-Time Python environment.
 
     Runs as a tiny subprocess against the on-demand venv python (like
-    _probe_torch_info). The AI packages live in the venv, NOT on the app's
+    _probe_torch_info). The Auto-Time packages live in the venv, NOT on the app's
     own sys.path (they are excluded from the frozen bundle), so importlib
     in this process would always report them missing — which made the
     setup check prompt a reinstall on every launch.
@@ -924,9 +929,9 @@ def _detect_backends():
     )
     try:
         out = subprocess.run(
-            [resolve_ai_python(), "-s", "-c", probe],
+            [resolve_auto_time_python(), "-s", "-c", probe],
             capture_output=True, text=True, timeout=30,
-            env=ai_env(),
+            env=auto_time_env(),
         )
         stdout = (out.stdout or "").strip()
         if stdout:
@@ -936,7 +941,7 @@ def _detect_backends():
     return {"qwen3": False, "parakeet": False, "librosa": False, "separator": False}
 
 
-def check_ai_backends():
+def check_auto_time_backends():
     """Check which ASR backends are installed.
     Returns dict for UI display.
     """
@@ -965,7 +970,7 @@ def check_ai_backends():
     }
 
 
-class AIBackend:
+class AutoTimeBackend:
     """Manages Demucs and multi-backend ASR models, provides transcription pipeline."""
 
     def __init__(
@@ -986,7 +991,7 @@ class AIBackend:
         self._asr_proc = None  # Track ASR subprocess for cancellation
         self._sep_proc = None  # Track separation subprocess for cancellation
         self._cancel_event = None  # Set by WebBridge for cooperative cancellation
-        self._run_threads = None  # Per-run CPU thread cap chosen by ai_memory
+        self._run_threads = None  # Per-run CPU thread cap chosen by auto_time_memory
         self._run_chunk_s = 0     # Per-run audio block size (0 = whole file)
 
     def _kill_asr_proc(self):
@@ -1045,7 +1050,7 @@ class AIBackend:
             raise RuntimeError("Cancelled")
 
     def _start_watchdog(self, pid):
-        cap = ai_memory.effective_cap_mb()
+        cap = auto_time_memory.effective_cap_mb()
         if not cap:
             return None
         try:
@@ -1060,12 +1065,12 @@ class AIBackend:
             return
         wd.stop()
         wd.join(timeout=1.5)
-        print(f"[AI] worker peak RSS {wd.peak_mb:.0f} MB "
+        print(f"[Auto-Time] worker peak RSS {wd.peak_mb:.0f} MB "
               f"(limit {wd.cap_mb} MB)", flush=True)
 
     def _memory_limit_error(self, cap_mb):
         return (
-            f"Auto-Time stopped: it exceeded the {ai_memory.format_mb(cap_mb)} "
+            f"Auto-Time stopped: it exceeded the {auto_time_memory.format_mb(cap_mb)} "
             "memory limit. Lower the model, disable vocal separation, or raise "
             "the limit in Settings -> Lyrics -> Auto-Time.")
 
@@ -1119,12 +1124,12 @@ class AIBackend:
         except Exception:
             log_fp = None
         proc = subprocess.Popen(
-            [resolve_ai_python(), "-s", "-u", worker_script, cmd],
+            [resolve_auto_time_python(), "-s", "-u", worker_script, cmd],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
             start_new_session=True,
-            env=_ai_worker_env(getattr(self, "_run_threads", None), getattr(self, "_run_chunk_s", 0)),
+            env=_auto_time_worker_env(getattr(self, "_run_threads", None), getattr(self, "_run_chunk_s", 0)),
         )
         self._sep_proc = proc
         watchdog = self._start_watchdog(proc.pid)
@@ -1250,7 +1255,7 @@ class AIBackend:
         if not self.backends.get(engine):
             raise RuntimeError(
                 f"{info['label']} is not installed.\n\n"
-                f"Open Auto-Time and run AI Setup to install it."
+                f"Open Auto-Time and run Auto-Time Setup to install it."
             )
 
         # Verify model is cached (will be downloaded on first use in subprocess)
@@ -1309,12 +1314,12 @@ class AIBackend:
         except Exception:
             log_fp = None
         proc = subprocess.Popen(
-            [resolve_ai_python(), "-s", "-u", worker_script, cmd],
+            [resolve_auto_time_python(), "-s", "-u", worker_script, cmd],
             stdout=subprocess.PIPE,
             stderr=log_fp if log_fp is not None else subprocess.PIPE,
             text=True,
             start_new_session=True,
-            env=_ai_worker_env(getattr(self, "_run_threads", None), getattr(self, "_run_chunk_s", 0)),
+            env=_auto_time_worker_env(getattr(self, "_run_threads", None), getattr(self, "_run_chunk_s", 0)),
         )
         if log_fp is not None:
             log_fp.close()  # the child has its own dup
@@ -1417,7 +1422,7 @@ class AIBackend:
             vram_mb = int((detect_gpu() or {}).get("vram_mb") or 0)
         except Exception:
             vram_mb = 0
-        plan = ai_memory.plan_for_run(
+        plan = auto_time_memory.plan_for_run(
             model_key, use_demucs, separator_type, demucs_model,
             device=self.device, vram_mb=vram_mb)
         for note in plan.get("notes") or []:

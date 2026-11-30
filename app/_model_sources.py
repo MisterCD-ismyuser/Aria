@@ -1,4 +1,4 @@
-"""Frozen model sources for Aria's AI models.
+"""Frozen model sources for Aria's Auto-Time models.
 
 Aria prefers copies of each upstream HuggingFace model repo mirrored under
 ``DEFAULT_HF_MIRROR`` (same repo name), falling back to upstream when a

@@ -47,7 +47,7 @@ apt_install_existing() {
 echo "=== Installing system build tools ==="
 apt-get update
 # binutils provides objdump (PyInstaller) + readelf (glibc guard).
-# gcc builds the vendored cp312 wheels (packaging/prebuilt-wheels/) for AI
+# gcc builds the vendored cp312 wheels (packaging/prebuilt-wheels/) for Auto-Time
 # deps that ship no binary wheel on PyPI (e.g. diffq).
 # mpv/ffmpeg/ffprobe are bundled into the AppImage (metadata extraction etc.).
 # libfuse2(t64) is needed to RUN the resulting AppImage.

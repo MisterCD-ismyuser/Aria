@@ -6,11 +6,11 @@ killer, which may take the whole session down. This module provides:
 
   * the user's configured memory limit (Auto = 60% of RAM) and CPU thread cap,
   * a rough per-job memory estimate used to warn before starting,
-  * the effective cap the worker watchdog enforces (see ai_backend).
+  * the effective cap the worker watchdog enforces (see auto_time_backend).
 
 Config keys (Settings -> Lyrics -> Auto-Time):
-  ai_memory_limit_mb : 0 = Auto (60%), -1 = Unlimited, else megabytes
-  ai_cpu_threads     : 0 = Auto (min(4, cores)), else a thread count
+  auto_time_memory_limit_mb : 0 = Auto (60%), -1 = Unlimited, else megabytes
+  auto_time_cpu_threads     : 0 = Auto (min(4, cores)), else a thread count
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ _SEP_PEAK_MB = {
 _DEFAULT_ASR_MB = 5000
 _DEFAULT_SEP_MB = 2000
 # Rough VRAM needs for the separator (used only on GPU, to avoid OOM on small
-# cards). The ASR model has its own floors in ai_backend.ASR_VRAM_FLOORS_MB.
+# cards). The ASR model has its own floors in auto_time_backend.ASR_VRAM_FLOORS_MB.
 _SEP_VRAM_MB = {
     "htdemucs": 2500,
     "htdemucs_ft": 3500,
@@ -60,7 +60,7 @@ def _config() -> dict:
 def memory_limit_setting() -> int:
     """0 = Auto, -1 = Unlimited, else megabytes."""
     try:
-        return int(_config().get("ai_memory_limit_mb", 0) or 0)
+        return int(_config().get("auto_time_memory_limit_mb", 0) or 0)
     except Exception:
         return 0
 
@@ -68,7 +68,7 @@ def memory_limit_setting() -> int:
 def cpu_threads_setting() -> int:
     """0 = Auto, else an explicit thread count."""
     try:
-        v = int(_config().get("ai_cpu_threads", 0) or 0)
+        v = int(_config().get("auto_time_cpu_threads", 0) or 0)
         return v if v > 0 else 0
     except Exception:
         return 0

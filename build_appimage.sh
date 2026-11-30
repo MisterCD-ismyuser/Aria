@@ -3,14 +3,14 @@
 #
 # Builds the CORE app (Python + audio libs) via PyInstaller, then assembles
 # an AppDir with linuxdeploy, bundling mpv and a standalone Python (used to
-# create the on-demand AI venv). The Qt runtime is a HYBRID:
+# create the on-demand Auto-Time venv). The Qt runtime is a HYBRID:
 #   - a PINNED PyQt6 wheel set is bundled INSIDE the AppImage (usr/lib/
 #     qt-runtime) as the self-contained default — no first-run download; and
 #   - the launcher can still install a newer PyQt6 on demand (into
 #     ~/.local/share/Aria/qt-runtime) if a kernel/driver update ever breaks the
 #     bundled one, then prefers that.
 # So it works offline like a Flatpak, and self-heals like the old on-demand
-# flow. The AI stack still installs on demand (~/.local/share/Aria/ai-venv).
+# flow. The Auto-Time stack still installs on demand (~/.local/share/Aria/auto-time-venv).
 # The launcher (packaging/AppRun -> usr/bin/Aria) picks the runtime, probes it
 # with `Aria --check-qt`, and launches; see packaging/AppRun for the logic.
 # The GPU/DRM/glib base is NEVER bundled — the host provides it, so a kernel
@@ -122,7 +122,7 @@ fi
 # python-build-standalone (CPython 3.12, install_only STRIPPED, glibc 2.17 floor).
 # The stripped variant removes debug symbols (libpython ~205MB -> ~12MB), which
 # matters because that libpython ships twice: frozen in the bundle and as the
-# on-demand AI venv base.
+# on-demand Auto-Time venv base.
 PYTHON_STANDALONE_URL="${PYTHON_STANDALONE_URL:-https://github.com/astral-sh/python-build-standalone/releases/download/20260807/cpython-3.12.13%2B20260807-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz}"
 
 echo "=== Aria AppImage Build ==="
@@ -166,14 +166,14 @@ fi
 mkdir -p "$BUILD_DIR"
 
 # ── 1. Standalone build python ───────────────────────────────────────
-echo "[1/6] Preparing standalone Python (build interpreter + AI venv base)..."
+echo "[1/6] Preparing standalone Python (build interpreter + Auto-Time venv base)..."
 if [ ! -d "$PYSTANDALONE_DIR/bin" ]; then
     mkdir -p "$PYSTANDALONE_DIR"
     echo "  Downloading python-build-standalone..."
     curl -L --fail -o "$BUILD_DIR/python-standalone.tar.gz" "$PYTHON_STANDALONE_URL"
     tar -xzf "$BUILD_DIR/python-standalone.tar.gz" -C "$PYSTANDALONE_DIR" --strip-components=1
     # Strip Tcl/Tk + idlelib: linuxdeploy chokes on the bundled tcl9 libs, and
-    # neither the build nor the AI venv flow ever needs Tk.
+    # neither the build nor the Auto-Time venv flow ever needs Tk.
     rm -rf "$PYSTANDALONE_DIR"/lib/tcl8* "$PYSTANDALONE_DIR"/lib/tk8* \
         "$PYSTANDALONE_DIR"/lib/tcl9* "$PYSTANDALONE_DIR"/lib/itcl* \
         "$PYSTANDALONE_DIR"/lib/python3.12/lib-dynload/_tkinter* \
@@ -246,14 +246,14 @@ rm -rf "$VENV_DIR"
 "$BUILD_PY" -m venv "$VENV_DIR"
 source "$VENV_DIR/bin/activate"
 python -m pip install --upgrade pip wheel setuptools
-echo "  Installing core dependencies (no AI deps, no Qt)..."
+echo "  Installing core dependencies (no Auto-Time deps, no Qt)..."
 python -m pip install pyinstaller
-# Pin numpy/soundfile to the versions the AI stack is verified against.
+# Pin numpy/soundfile to the versions the Auto-Time stack is verified against.
 # Unpinned, pip pulls the newest numpy (2.5.x) whose wheel can segfault on
 # older CPUs during pip's import-verify step.
 python -m pip install jeepney ddgs "soundfile==0.14.0" "numpy==2.4.6" pyyaml
 # zstandard unpacks the prebuilt Auto-Time runtime tarballs (.tar.zst) in
-# app/ai_runtime.py — bundled here so no system zstd/tar is required.
+# app/auto_time_runtime.py — bundled here so no system zstd/tar is required.
 python -m pip install zstandard
 # Ebook/PDF conversion (book reader). These are imported lazily, so they must
 # also be listed in aria.spec hiddenimports.
@@ -338,19 +338,19 @@ else
     echo "WARNING: SwiftShader not found in packaging/swiftshader/; software WebGL will use Mesa llvmpipe" >&2
 fi
 
-# Standalone Python for resolve_python() -> on-demand AI venv
+# Standalone Python for resolve_python() -> on-demand Auto-Time venv
 mkdir -p "$APPDIR/usr/lib/python-standalone"
 cp -a "$PYSTANDALONE_DIR/." "$APPDIR/usr/lib/python-standalone/"
 ln -sf ../lib/python-standalone/bin/python3 "$APPDIR/usr/bin/python"
 
-# Vendored prebuilt wheels for AI deps that ship no binary wheel on PyPI.
+# Vendored prebuilt wheels for Auto-Time deps that ship no binary wheel on PyPI.
 # diffq==0.2.4 (Auto-Time quantizer) is sdist-only upstream; building it on
 # the USER'S machine would need a C compiler most don't have. Build the cp312
 # wheel HERE with this exact python-standalone interpreter so the tag matches
-# the on-demand AI venv byte-for-byte. Cached in packaging/prebuilt-wheels/
+# the on-demand Auto-Time venv byte-for-byte. Cached in packaging/prebuilt-wheels/
 # (reused across builds); needs gcc/cc/clang on the build machine
 # (setup_build_env.sh installs one). Soft-fails like SwiftShader: a build
-# without a compiler still succeeds, AI install just degrades to source.
+# without a compiler still succeeds, Auto-Time install just degrades to source.
 WHEELS_SRC="$SCRIPT_DIR/packaging/prebuilt-wheels"
 mkdir -p "$WHEELS_SRC"
 if ! ls "$WHEELS_SRC"/diffq-0.2.4-*.whl >/dev/null 2>&1; then
@@ -378,7 +378,7 @@ if ls "$WHEELS_SRC"/*.whl >/dev/null 2>&1; then
     cp "$WHEELS_SRC"/*.whl "$APPDIR/usr/share/aria-wheels/"
     echo "  Bundled vendored wheels: $(ls "$WHEELS_SRC"/*.whl | wc -l) file(s) -> usr/share/aria-wheels"
 else
-    echo "WARNING: packaging/prebuilt-wheels/ empty; AI deps fall back to PyPI source builds" >&2
+    echo "WARNING: packaging/prebuilt-wheels/ empty; Auto-Time deps fall back to PyPI source builds" >&2
 fi
 
 # Desktop entry + icon

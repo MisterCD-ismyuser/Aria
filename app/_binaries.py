@@ -45,7 +45,7 @@ def _bundled_candidates(name: str) -> list[Path]:
     return candidates
 
 def clean_env() -> dict:
-    """Environment for child subprocesses (mpv, AI workers, probes).
+    """Environment for child subprocesses (mpv, Auto-Time workers, probes).
 
     The frozen app sets LD_LIBRARY_PATH to its bundled _internal dir, whose
     libstdc++ may be OLDER than what host libraries (e.g. libjack) need on
@@ -77,7 +77,7 @@ def resolve_bin(name: str, env_override: str | None = None) -> str:
 
 
 def resolve_python() -> str:
-    """Resolve the Python interpreter to run AI worker subprocesses.
+    """Resolve the Python interpreter to run Auto-Time worker subprocesses.
 
     In a packaged app this is a bundled helper Python runtime; in dev it's the
     interpreter that launched the app (the project venv)."""
@@ -100,33 +100,33 @@ def resolve_python() -> str:
     return sys.executable
 
 
-def ai_venv_dir() -> Path:
-    """Per-user on-demand AI venv ($XDG_DATA_HOME/Aria/ai-venv)."""
-    from app.paths import AI_VENV_DIR
-    return AI_VENV_DIR
+def auto_time_venv_dir() -> Path:
+    """Per-user on-demand Auto-Time venv ($XDG_DATA_HOME/Aria/auto-time-venv)."""
+    from app.paths import AUTO_TIME_VENV_DIR
+    return AUTO_TIME_VENV_DIR
 
 
-def ai_site_packages() -> Path:
-    """The real, mount-independent site-packages dir of the on-demand AI venv.
+def auto_time_site_packages() -> Path:
+    """The real, mount-independent site-packages dir of the on-demand Auto-Time venv.
 
     Unlike the venv's bin/python (a symlink into the AppImage mount, whose
     path changes every launch and dangles afterwards), this directory is a
-    stable per-user path that persists across launches. AI probes/workers run
-    the standalone Python with this on PYTHONPATH (see ai_env)."""
-    return ai_venv_dir() / (
+    stable per-user path that persists across launches. Auto-Time probes/workers run
+    the standalone Python with this on PYTHONPATH (see auto_time_env)."""
+    return auto_time_venv_dir() / (
         f"lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages"
     )
 
 
-def ai_env() -> dict:
-    """Environment for AI subprocesses: clean (no bundled LD_LIBRARY_PATH),
-    with the on-demand AI packages on PYTHONPATH. Callers pass -s (no user
+def auto_time_env() -> dict:
+    """Environment for Auto-Time subprocesses: clean (no bundled LD_LIBRARY_PATH),
+    with the on-demand Auto-Time packages on PYTHONPATH. Callers pass -s (no user
     site) so a stray torch in ~/.local can never fake an installation.
     Mount-independent, so the AppImage's changing mount path can never break
     package resolution."""
     env = clean_env()
     env.pop("PYTHONPATH", None)
-    env["PYTHONPATH"] = str(ai_site_packages())
+    env["PYTHONPATH"] = str(auto_time_site_packages())
     # Third-party packages (e.g. audio-separator) locate bundled tools via
     # PATH, not resolve_bin(). The launcher normally exports the mount's
     # usr/bin onto PATH already; this covers spawn paths that bypass it.
@@ -141,17 +141,17 @@ def ai_env() -> dict:
     return env
 
 
-def resolve_ai_python() -> str:
-    """Return the interpreter that runs AI probes/workers.
+def resolve_auto_time_python() -> str:
+    """Return the interpreter that runs Auto-Time probes/workers.
 
-    Always prefer the CURRENT bundled/dev interpreter and let ai_env() put the
-    AI site-packages on PYTHONPATH. The on-demand venv's bin/python is a
+    Always prefer the CURRENT bundled/dev interpreter and let auto_time_env() put the
+    Auto-Time site-packages on PYTHONPATH. The on-demand venv's bin/python is a
     symlink into the ephemeral AppImage mount: it changes every launch and
     dangles after a restart, which made probes report "not installed" and
     re-show the setup screen even though the packages were intact.
 
     The venv itself is still used for pip installs/uninstalls via
-    ensure_ai_venv(). Fall back to its interpreter only if the current one is
+    ensure_auto_time_venv(). Fall back to its interpreter only if the current one is
     somehow unavailable.
     """
     py = resolve_python()
@@ -160,24 +160,24 @@ def resolve_ai_python() -> str:
             return py
     except OSError:
         pass
-    venv_py = ai_venv_dir() / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    venv_py = auto_time_venv_dir() / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if venv_py.is_file():
         return str(venv_py)
     return py
 
 
-def ensure_ai_venv() -> str:
-    """Make sure the on-demand AI venv exists and return its Python.
+def ensure_auto_time_venv() -> str:
+    """Make sure the on-demand Auto-Time venv exists and return its Python.
 
-    In dev mode this is a no-op (the running project venv already has the AI
-    stack). In packaged builds it creates $XDG_DATA_HOME/Aria/ai-venv from
+    In dev mode this is a no-op (the running project venv already has the Auto-Time
+    stack). In packaged builds it creates $XDG_DATA_HOME/Aria/auto-time-venv from
     the bundled helper Python on first use, or repairs a broken interpreter
     link in place (keeping site-packages) when the venv already exists."""
     if not getattr(sys, "frozen", False):
         return sys.executable
 
     def _venv_python():
-        return ai_venv_dir() / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        return auto_time_venv_dir() / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
     def _recreate(preserve_site):
         # The venv's bin/python is a symlink into the AppImage mount, whose
@@ -189,16 +189,16 @@ def ensure_ai_venv() -> str:
         # broken beyond its interpreter link.
         try:
             import shutil as _shutil
-            if preserve_site and ai_venv_dir().is_dir():
+            if preserve_site and auto_time_venv_dir().is_dir():
                 _shutil.rmtree(
-                    ai_venv_dir() / ("Scripts" if os.name == "nt" else "bin"),
+                    auto_time_venv_dir() / ("Scripts" if os.name == "nt" else "bin"),
                     ignore_errors=True)
-                cfg = ai_venv_dir() / "pyvenv.cfg"
+                cfg = auto_time_venv_dir() / "pyvenv.cfg"
                 if cfg.is_symlink() or cfg.is_file():
                     cfg.unlink()
             else:
-                _shutil.rmtree(ai_venv_dir(), ignore_errors=True)
-            subprocess.run([resolve_python(), "-m", "venv", str(ai_venv_dir())],
+                _shutil.rmtree(auto_time_venv_dir(), ignore_errors=True)
+            subprocess.run([resolve_python(), "-m", "venv", str(auto_time_venv_dir())],
                            check=False)
         except Exception:
             pass
@@ -216,7 +216,7 @@ def ensure_ai_venv() -> str:
 
 
 def worker_script(name: str) -> str:
-    """Locate an AI worker .py script. In packaged builds the scripts are
+    """Locate an Auto-Time worker .py script. In packaged builds the scripts are
     bundled as data next to the helper Python; in dev they live in app/."""
     dev_path = Path(__file__).resolve().parent / name
     for base in (getattr(sys, "_MEIPASS", None),):

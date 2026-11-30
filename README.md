@@ -191,7 +191,7 @@ Aria's desktop app ships as a self-contained AppImage. To build it yourself:
 Notes:
 
 - **Qt is bundled (pinned), with an on-demand fallback.** The AppImage ships a pinned Qt WebEngine runtime so it runs offline with no first-run download. If a system update ever breaks it, Aria installs a compatible runtime from PyPI into `~/.local/share/Aria/qt-runtime` and prefers that. No Qt installation is required to build.
-- **The Auto-Time stack is also on-demand.** Torch and friends install into `~/.local/share/Aria/ai-venv` the first time you use Auto-Time.
+- **The Auto-Time stack is also on-demand.** Torch and friends install into `~/.local/share/Aria/auto-time-venv` the first time you use Auto-Time.
 - **No system Python is needed.** The build downloads a self-contained CPython (python-build-standalone).
 - **Book conversion is built in.** EPUB, PDF, DOCX, TXT, HTML, FB2, and comic archives convert to reader HTML automatically.
 - **CI**: the included release workflow builds the same AppImage on Ubuntu 24.04 for tagged releases.
@@ -208,7 +208,7 @@ All user data lives under the standard XDG directories:
 | Covers & artist images        | `~/.local/share/Aria/covers/`       |
 | Database backups              | `~/.local/share/Aria/backups/`      |
 | Qt runtime (on demand)        | `~/.local/share/Aria/qt-runtime/`   |
-| Auto-Time runtime (on demand) | `~/.local/share/Aria/ai-venv/`      |
+| Auto-Time runtime (on demand) | `~/.local/share/Aria/auto-time-venv/`      |
 | Book conversion cache         | `~/.cache/Aria/book_cache/`         |
 | Logs and runtime state        | `~/.local/state/Aria/`              |
 

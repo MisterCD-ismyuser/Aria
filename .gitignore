@@ -40,7 +40,7 @@ Thumbs.db
 *.swp
 .Trash-*/
 
-# Local AI/project instructions (kept locally, not published)
+# Local assistant/project instructions (kept locally, not published)
 AGENTS.md
 
 # Local development/research files (not published)

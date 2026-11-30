@@ -46,7 +46,7 @@ export const S = {
   isWaveformEnabled: true,
   isWordHighlightEnabled: true,
 
-  // ── AI / Whisper / Demucs ──
+  // ── Auto-Time / Whisper / Demucs ──
   whisperRunning: false,
   whisperAbortController: null,
   pendingWhisperResult: null,

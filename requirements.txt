@@ -8,7 +8,7 @@ jeepney>=0.9.0
 # Utilities
 ddgs>=9.0
 
-# Audio (needed to load files before AI setup)
+# Audio (needed to load files before Auto-Time setup)
 soundfile>=0.12
 numpy>=1.24
 librosa>=0.10

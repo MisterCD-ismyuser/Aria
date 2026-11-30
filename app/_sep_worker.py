@@ -29,19 +29,19 @@ warnings.filterwarnings("ignore")
 # Print a Python traceback on a native crash (captured into sep-worker.log).
 faulthandler.enable()
 
-# CPU thread cap (the app passes ARIA_AI_THREADS; Auto = min(4, cores)).
+# CPU thread cap (the app passes ARIA_AUTO_TIME_THREADS; Auto = min(4, cores)).
 # Fewer threads means far less PyTorch/MKL scratch memory on many-core hosts.
-_AI_THREADS = int(os.environ.get("ARIA_AI_THREADS", "0") or 0)
-if _AI_THREADS <= 0:
-    _AI_THREADS = min(4, os.cpu_count() or 1)
-os.environ.setdefault("OMP_NUM_THREADS", str(_AI_THREADS))
-os.environ.setdefault("MKL_NUM_THREADS", str(_AI_THREADS))
-os.environ.setdefault("OPENBLAS_NUM_THREADS", str(_AI_THREADS))
+_AUTO_TIME_THREADS = int(os.environ.get("ARIA_AUTO_TIME_THREADS", "0") or 0)
+if _AUTO_TIME_THREADS <= 0:
+    _AUTO_TIME_THREADS = min(4, os.cpu_count() or 1)
+os.environ.setdefault("OMP_NUM_THREADS", str(_AUTO_TIME_THREADS))
+os.environ.setdefault("MKL_NUM_THREADS", str(_AUTO_TIME_THREADS))
+os.environ.setdefault("OPENBLAS_NUM_THREADS", str(_AUTO_TIME_THREADS))
 
 
 def _apply_threads(torch_mod):
     try:
-        torch_mod.set_num_threads(_AI_THREADS)
+        torch_mod.set_num_threads(_AUTO_TIME_THREADS)
     except Exception:
         pass
 
@@ -98,7 +98,7 @@ def _separate_demucs(audio_path, demucs_model, device, output_dir,
     if wav.shape[0] == 1:
         wav = wav.repeat(2, 1)
 
-    chunk_s = float(os.environ.get("ARIA_AI_CHUNK_S", "0") or 0)
+    chunk_s = float(os.environ.get("ARIA_AUTO_TIME_CHUNK_S", "0") or 0)
     total = wav.shape[-1]
     if chunk_s > 0 and total > chunk_s * model.samplerate:
         # Process in bounded blocks so the model's activations/output don't
@@ -148,9 +148,9 @@ def _separate_roformer(audio_path, device, output_dir, roformer_file=""):
     from audio_separator.separator import Separator
 
     ROFORMER_MODEL = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
-    # Must match ai_backend.SEPARATOR_MODEL_DIR — persistent, not /tmp.
+    # Must match auto_time_backend.SEPARATOR_MODEL_DIR — persistent, not /tmp.
     # (~640MB checkpoint.) Self-contained (no `app` import): this script runs
-    # under the standalone AI-venv python which has no Aria package on path.
+    # under the standalone Auto-Time-venv python which has no Aria package on path.
     SEPARATOR_MODEL_DIR = os.path.join(
         os.environ.get("XDG_CACHE_HOME", os.path.join(os.path.expanduser("~"), ".cache")),
         "Aria", "audio-separator",

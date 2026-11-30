@@ -63,7 +63,7 @@ import './library-ui.js';
 // All app modules
 import './parser.js';
 import './db.js';
-import './ai.js';
+import './auto-time.js';
 import './export.js';
 import './import-export.js';
 import './tools.js';

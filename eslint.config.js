@@ -143,9 +143,9 @@ module.exports = [
                 updateFileUI: "readonly",
                 renderTimeline: "readonly",
                 updateDisplay: "readonly",
-                // ai.js exports
-                AI_MODEL_KEY: "readonly",
-                AI_LANG_KEY: "readonly",
+                // auto-time.js exports
+                AUTO_TIME_MODEL_KEY: "readonly",
+                AUTO_TIME_LANG_KEY: "readonly",
                 ASR_MODELS: "readonly",
                 LANG_NAMES: "readonly",
                 DEMUCS_MODEL_URL: "readonly",
@@ -170,7 +170,7 @@ module.exports = [
                 pendingWhisperResult: "writable",
                 whisperPipeline: "writable",
                 whisperModelCached: "writable",
-                // script.js functions still needed by ai.js
+                // script.js functions still needed by auto-time.js
                 normalizeLines: "readonly",
                 resampleAudio: "readonly",
                 separateVocals: "readonly",

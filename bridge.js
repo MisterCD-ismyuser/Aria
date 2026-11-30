@@ -555,14 +555,14 @@ export function getAutoTimeMemoryPlan(modelKey, useDemucs, separatorType, demucs
     window.bridge.get_auto_time_memory_plan(modelKey, useDemucs, separatorType, demucsModel, cb);
 }
 
-export function uninstallAiPackages() {
+export function uninstallAutoTimePackages() {
     if (!isReady()) return;
-    window.bridge.uninstall_ai_packages();
+    window.bridge.uninstall_auto_time_packages();
 }
 
-export function onAiUninstallDone(cb) {
-    if (!isReady() || !window.bridge.ai_uninstall_done) return;
-    window.bridge.ai_uninstall_done.connect(cb);
+export function onAutoTimeUninstallDone(cb) {
+    if (!isReady() || !window.bridge.auto_time_uninstall_done) return;
+    window.bridge.auto_time_uninstall_done.connect(cb);
 }
 
 // ── Auto-Time ──

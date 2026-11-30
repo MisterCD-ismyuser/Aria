@@ -33,7 +33,7 @@ DB_FILE = DATA_DIR / "library.db"
 BACKUPS_DIR = DATA_DIR / "backups"
 EDITOR_HISTORY_FILE = DATA_DIR / "editor_history.json"
 EDITOR_SESSION_FILE = DATA_DIR / "editor_session.json"
-AI_VENV_DIR = DATA_DIR / "ai-venv"
+AUTO_TIME_VENV_DIR = DATA_DIR / "auto-time-venv"
 
 # Covers: downloaded art is regenerable, but user-assigned covers are data,
 # so all covers live under the data dir (never wiped by cache cleaners).
@@ -124,7 +124,6 @@ _LEGACY_ITEMS = [
     ("book_cache", BOOK_CACHE_DIR),
     ("smart_dj.log", SMART_DJ_LOG),
     ("mpris_instance", MPRIS_INSTANCE_FILE),
-    ("ai-venv", AI_VENV_DIR),
 ]
 
 

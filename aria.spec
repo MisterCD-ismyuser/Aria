@@ -2,9 +2,9 @@
 """PyInstaller spec for Aria Desktop.
 
 Bundles ONLY the core app (Python + audio libraries) — NO PyQt6/Qt inside the
-frozen image. The heavy AI stack and the Qt runtime are kept out of the
+frozen image. The heavy Auto-Time stack and the Qt runtime are kept out of the
 PyInstaller bundle:
-  - AI:      ~/.local/share/Aria/ai-venv      (on demand, first Auto-Time use)
+  - Auto-Time:      ~/.local/share/Aria/auto-time-venv      (on demand, first Auto-Time use)
   - Qt:      usr/lib/qt-runtime               (PINNED, bundled in the AppDir
              by build_appimage.sh) with a per-user on-demand fallback at
              ~/.local/share/Aria/qt-runtime.
@@ -27,7 +27,7 @@ _SP = os.path.abspath(SPECPATH)
 # --distpath flag so it never collides with the frontend's dist/ dir.
 datas = [
     (os.path.join(_SP, "dist"), "dist"),        # frontend -> _MEIPASS/dist
-    (os.path.join(_SP, "app", "_sep_worker.py"), "."),   # AI worker scripts
+    (os.path.join(_SP, "app", "_sep_worker.py"), "."),   # Auto-Time worker scripts
     (os.path.join(_SP, "app", "_asr_worker.py"), "."),
     (os.path.join(_SP, "app", "genre_attrs.csv"), "app"),
     (os.path.join(_SP, "app", "test_audio"), "test_audio"),  # BPM/key calibration file
@@ -36,7 +36,7 @@ datas = [
 ]
 
 # Modules imported lazily (inside functions) that PyInstaller's static
-# analysis won't pick up. These are all CORE deps (not AI, not Qt).
+# analysis won't pick up. These are all CORE deps (not Auto-Time, not Qt).
 hiddenimports = [
     "soundfile",
     "jeepney",
@@ -85,7 +85,7 @@ try:
 except Exception:
     pass
 
-# Heavy AI deps that must NOT be bundled — they are installed on-demand.
+# Heavy Auto-Time deps that must NOT be bundled — they are installed on-demand.
 excludes = [
     # PyQt6/Qt — installed on-demand into the per-user qt-runtime dir by
     # packaging/AppRun. Never bundled. main.py activates the runtime via
@@ -112,7 +112,7 @@ excludes = [
     "sklearn",
     "audioread",
     "joblib",
-    # AI stack
+    # Auto-Time stack
     "torch",
     "torchaudio",
     "torchvision",

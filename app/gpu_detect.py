@@ -303,12 +303,12 @@ def runtime_variant(gpu_info: dict) -> str:
     """Map a detected GPU to its Auto-Time runtime artifact name.
 
     Artifacts are the prebuilt site-packages trees hosted on Hugging Face (see
-    app/ai_runtime.py): "cpu", "cuda12", "cuda128", "rocm".
+    app/auto_time_runtime.py): "cpu", "cuda12", "cuda128", "rocm".
     """
     vendor = (gpu_info or {}).get("vendor")
     if vendor == "amd":
         # One self-contained ROCm 7 artifact; separation is CPU-bound on AMD
-        # iGPUs (see AIBackend.sep_device), transcription remains GPU.
+        # iGPUs (see AutoTimeBackend.sep_device), transcription remains GPU.
         if (gpu_info or {}).get("torch_variant") == "cpu":
             return "cpu"
         return "rocm"

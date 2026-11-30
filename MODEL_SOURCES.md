@@ -1,6 +1,6 @@
-# AI Model Sources
+# Model Sources
 
-Aria's AI features (Auto-Time transcription and vocal separation) download
+Aria's Auto-Time features (speech transcription and vocal separation) download
 their models from public sources. Nothing is bundled in the AppImage, and no
 configuration is required.
 

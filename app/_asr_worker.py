@@ -25,19 +25,19 @@ warnings.filterwarnings("ignore")
 # (captured by the parent into asr-worker.log) instead of dying silently.
 faulthandler.enable()
 
-# CPU thread cap (the app passes ARIA_AI_THREADS; Auto = min(4, cores)).
+# CPU thread cap (the app passes ARIA_AUTO_TIME_THREADS; Auto = min(4, cores)).
 # Fewer threads means far less PyTorch/MKL scratch memory on many-core hosts.
-_AI_THREADS = int(os.environ.get("ARIA_AI_THREADS", "0") or 0)
-if _AI_THREADS <= 0:
-    _AI_THREADS = min(4, os.cpu_count() or 1)
-os.environ.setdefault("OMP_NUM_THREADS", str(_AI_THREADS))
-os.environ.setdefault("MKL_NUM_THREADS", str(_AI_THREADS))
-os.environ.setdefault("OPENBLAS_NUM_THREADS", str(_AI_THREADS))
+_AUTO_TIME_THREADS = int(os.environ.get("ARIA_AUTO_TIME_THREADS", "0") or 0)
+if _AUTO_TIME_THREADS <= 0:
+    _AUTO_TIME_THREADS = min(4, os.cpu_count() or 1)
+os.environ.setdefault("OMP_NUM_THREADS", str(_AUTO_TIME_THREADS))
+os.environ.setdefault("MKL_NUM_THREADS", str(_AUTO_TIME_THREADS))
+os.environ.setdefault("OPENBLAS_NUM_THREADS", str(_AUTO_TIME_THREADS))
 
 
 def _apply_threads(torch_mod):
     try:
-        torch_mod.set_num_threads(_AI_THREADS)
+        torch_mod.set_num_threads(_AUTO_TIME_THREADS)
     except Exception:
         pass
 
@@ -374,7 +374,7 @@ def _transcribe_whisper(audio_path, model_key, language, device, mirror="",
     # Chunked path: process the audio in bounded blocks so peak memory stays
     # under the user's cap even for long files. The pipeline accepts
     # {"array", "sampling_rate"} and resamples internally.
-    chunk_s = float(os.environ.get("ARIA_AI_CHUNK_S", "0") or 0)
+    chunk_s = float(os.environ.get("ARIA_AUTO_TIME_CHUNK_S", "0") or 0)
     if chunk_s > 0:
         try:
             audio, sr = _load_audio(audio_path)
@@ -382,7 +382,7 @@ def _transcribe_whisper(audio_path, model_key, language, device, mirror="",
                 raise RuntimeError("could not decode audio")
             print(f"[ASR] chunked path: chunk={chunk_s:g}s "
                   f"audio={len(audio) / max(1, sr):.1f}s sr={sr} "
-                  f"threads={_AI_THREADS}", flush=True)
+                  f"threads={_AUTO_TIME_THREADS}", flush=True)
             step = max(1, int(chunk_s * sr))
             overlap = int(min(2.0, chunk_s * 0.25) * sr)
             words = []

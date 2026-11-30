@@ -41,7 +41,7 @@ jobs:
     # Build in an Ubuntu 24.04 container to match the release glibc floor
     # (2.39 -> runs on 24.04 and newer). No system Python is used: the build
     # script downloads python-build-standalone (glibc 2.17) as the build
-    # interpreter AND the on-demand AI venv base; the glibc guard verifies
+    # interpreter AND the on-demand Auto-Time venv base; the glibc guard verifies
     # every bundled ELF file.
     runs-on: ubuntu-latest
     container: ubuntu:24.04

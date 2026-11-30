@@ -1,4 +1,4 @@
-"""Aria Desktop — PyQt6 wrapper with native AI backend."""
+"""Aria Desktop — PyQt6 wrapper with native Auto-Time backend."""
 
 # SINGLE SOURCE OF TRUTH for the app version. Change ONLY this line.
 # Everything else derives from it:

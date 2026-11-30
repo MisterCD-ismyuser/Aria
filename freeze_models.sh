@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mirror Aria's AI models under the app's Hugging Face account (Option A).
+# Mirror Aria's Auto-Time models under the app's Hugging Face account (Option A).
 # See packaging/freeze_models.py. Run once after `hf auth login`.
 #
 #   ./freeze_models.sh --dry-run      # show what would be uploaded
@@ -15,10 +15,10 @@ cd "$(dirname "$0")"
 # Fail fast on a dead connection instead of hanging; rerun to resume.
 export HF_HUB_DOWNLOAD_TIMEOUT="${HF_HUB_DOWNLOAD_TIMEOUT:-60}"
 
-SITE="${ARIA_AI_SITE:-$HOME/.local/share/Aria/ai-venv/lib/python3.12/site-packages}"
+SITE="${ARIA_AUTO_TIME_SITE:-$HOME/.local/share/Aria/auto-time-venv/lib/python3.12/site-packages}"
 if [ ! -d "$SITE" ]; then
-    echo "ERROR: AI packages not found at $SITE" >&2
-    echo "       Run Auto-Time once (or set ARIA_AI_SITE)." >&2
+    echo "ERROR: Auto-Time packages not found at $SITE" >&2
+    echo "       Run Auto-Time once (or set ARIA_AUTO_TIME_SITE)." >&2
     exit 1
 fi
 PY="${PYTHON:-python3}"

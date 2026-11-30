@@ -9,8 +9,8 @@ import * as config from './config.js'
 import { closeOnOutsideClick } from './src/ui/modal-helpers.js'
 
 // ── Auto-Time (Multi-Backend ASR) State ──
-export const AI_MODEL_KEY = 'aria_ai_model';
-export const AI_LANG_KEY = 'aria_ai_lang';
+export const AUTO_TIME_MODEL_KEY = 'aria_auto_time_model';
+export const AUTO_TIME_LANG_KEY = 'aria_auto_time_lang';
 
 // Save all settings to persistent JSON config via Python bridge
 import { getState as getPlayerState } from './src/player-store.js';
@@ -90,10 +90,10 @@ export function stopElapsedTimer() {
 }
 
 export function getWhisperModelKey() {
-    return config.get(AI_MODEL_KEY);
+    return config.get(AUTO_TIME_MODEL_KEY);
 }
 export function setWhisperModelKey(key) {
-    config.set(AI_MODEL_KEY, key);
+    config.set(AUTO_TIME_MODEL_KEY, key);
     saveConfig();
 }
 export function getDemucsModelKey() {
@@ -378,10 +378,10 @@ closeOnOutsideClick($('manage-models-modal'), () => { $('manage-models-modal').s
 
 // ── Auto-Time (Multi-Backend ASR) Integration ──
 export function showAutoTimeModal() {
-    console.log('[DBG JS] showAutoTimeModal called  whisperRunning=' + S.whisperRunning + '  _aiProcessing=' + window._aiProcessing);
-    if (S.whisperRunning || window._aiProcessing) {
+    console.log('[DBG JS] showAutoTimeModal called  whisperRunning=' + S.whisperRunning + '  _autoTimeProcessing=' + window._autoTimeProcessing);
+    if (S.whisperRunning || window._autoTimeProcessing) {
         console.warn('[DBG JS] BLOCKED by guard');
-        showToast('AI processing is already in progress. Please wait for it to finish.');
+        showToast('Auto-Time is already running. Please wait for it to finish.');
         return;
     }
     if (!S.audioBuffer) {
@@ -396,7 +396,7 @@ export function showAutoTimeModal() {
     } else {
         updateLanguageDropdown('parakeet_0.6B');
     }
-    const langKey = config.get(AI_LANG_KEY, '');
+    const langKey = config.get(AUTO_TIME_LANG_KEY, '');
     $('auto-time-lang-select').value = langKey;
     $('auto-time-demucs').checked = config.get('demucs_enabled', true);
     const demucsKey = getDemucsModelKey();
@@ -443,7 +443,7 @@ document.addEventListener('bridge-ready', function() {
 });
 
 export function _checkAutoTimeSetup() {
-    console.log('[DBG JS] _checkAutoTimeSetup called  whisperRunning=' + S.whisperRunning + '  _aiProcessing=' + window._aiProcessing);
+    console.log('[DBG JS] _checkAutoTimeSetup called  whisperRunning=' + S.whisperRunning + '  _autoTimeProcessing=' + window._autoTimeProcessing);
     bridge.checkSetup(function(jsonStr) {
         try {
             const status = JSON.parse(jsonStr);
@@ -476,7 +476,7 @@ export function _checkAutoTimeSetup() {
                 ? (installedVariant !== 'cpu' && installedVariant !== 'xpu')
                 : (!!probedVendor && probedVendor !== 'none' &&
                    probedVendor !== 'intel' && probedVariant !== 'cpu');
-            if (!config.get(AI_MODEL_KEY)) {
+            if (!config.get(AUTO_TIME_MODEL_KEY)) {
                 const defaultModel = isGpu ? 'parakeet_1.1B' : 'whisper_small';
                 setWhisperModelKey(defaultModel);
                 $('auto-time-model-select').value = defaultModel;
@@ -501,7 +501,7 @@ export function _checkAutoTimeSetup() {
                 config.set('auto_time_force_setup', false);
             }
 
-            if (!forceSetup && installedVariant && status.ai_any_available && status.ai_sep_available && status.matches_gpu) {
+            if (!forceSetup && installedVariant && status.any_backend_available && status.separation_available && status.matches_gpu) {
                 // Everything is ready - show consent with device info
                 $('auto-time-consent').style.display = 'block';
                 $('auto-time-device-info').style.display = 'block';
@@ -583,7 +583,7 @@ export function _checkAutoTimeSetup() {
             };
 
             // Handle install result
-            window._aiResultCallback = function(jsonStr2) {
+            window._autoTimeResultCallback = function(jsonStr2) {
                 var result = JSON.parse(jsonStr2);
                 if (result.status === 'installed') {
                     console.log('[Setup] Install complete:', result.variant);
@@ -759,7 +759,7 @@ export function updateLanguageDropdown(modelKey) {
     if (validValues.includes(prev)) {
         select.value = prev;
     }
-    config.set(AI_LANG_KEY, select.value);
+    config.set(AUTO_TIME_LANG_KEY, select.value);
     saveConfig();
 }
 
@@ -773,7 +773,7 @@ export function updateAutoTimeModelInfo() {
     _updateRunButton();
 }
 $('auto-time-model-select').onchange = updateAutoTimeModelInfo;
-$('auto-time-lang-select').onchange = function() { config.set(AI_LANG_KEY, this.value); saveConfig(); };
+$('auto-time-lang-select').onchange = function() { config.set(AUTO_TIME_LANG_KEY, this.value); saveConfig(); };
 $('auto-time-demucs').onchange = function() {
     config.set('demucs_enabled', this.checked);
     saveConfig();
@@ -790,8 +790,8 @@ export function hideAutoTimeModal() {
         clearInterval(window._minimizeInterval);
         window._minimizeInterval = null;
     }
-    var aiStatus = $('ai-status');
-    if (aiStatus) aiStatus.style.display = 'none';
+    var autoTimeStatus = $('auto-time-processing-status');
+    if (autoTimeStatus) autoTimeStatus.style.display = 'none';
     if (S.whisperAbortController) {
         S.whisperAbortController.abort();
         S.whisperAbortController = null;
@@ -1017,12 +1017,12 @@ export async function startAutoTime() {
             $('auto-time-dl-progress').style.display = 'none';
             $('auto-time-status').classList.remove('auto-time-pulse');
             $('auto-time-status').textContent = useDemucs ? 'Step 2/2: Transcribing vocals...' : 'Transcribing audio...';
-            $('auto-time-status-detail').textContent = 'Processing through AI model';
+            $('auto-time-status-detail').textContent = 'Running speech-recognition model';
             await new Promise(r => setTimeout(r, 50));
         }
         $('auto-time-dl-progress').style.display = 'none';
         $('auto-time-status').textContent = useDemucs ? 'Step 2/2: Transcribing vocals...' : 'Transcribing audio...';
-        $('auto-time-status-detail').textContent = 'Processing through AI model';
+        $('auto-time-status-detail').textContent = 'Running speech-recognition model';
         const WHISPER_SAMPLE_RATE = 16000;
         let audioData;
         if (audioForWhisper && whisperRate) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Freeze Aria's AI models under the app's Hugging Face account.
+"""Freeze Aria's Auto-Time models under the app's Hugging Face account.
 
 Option A layout:
   * Mirror each upstream HF model repo under TARGET_OWNER with the SAME name
@@ -7,9 +7,9 @@ Option A layout:
     prefers these copies and falls back to upstream if one is missing.
   * Upload the non-HF asset (BS-RoFormer ckpt) to ASSET_REPO. app/_model_sources.py already points its defaults there.
 
-Run with the AI site-packages on PYTHONPATH so ``demucs`` is importable, e.g.:
+Run with the Auto-Time site-packages on PYTHONPATH so ``demucs`` is importable, e.g.:
 
-    SITE=~/.local/share/Aria/ai-venv/lib/python3.12/site-packages
+    SITE=~/.local/share/Aria/auto-time-venv/lib/python3.12/site-packages
     PYTHONPATH=$SITE python3 packaging/freeze_models.py
 
 Prerequisites:

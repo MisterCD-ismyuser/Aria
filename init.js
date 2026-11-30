@@ -1,7 +1,7 @@
 
 import { $, saveFileToDB } from './db.js';
 import { S } from './state.js';
-import { ASR_MODELS, startElapsedTimer, stopElapsedTimer, hideAutoTimeModal } from './ai.js';
+import { ASR_MODELS, startElapsedTimer, stopElapsedTimer, hideAutoTimeModal } from './auto-time.js';
 import { handleLyricsFile } from './import-export.js';
 import { updateEditHighlighter, startEditSync } from './editing.js';
 import { detectBgRoles, lineMainStartMs } from './parser.js';
@@ -178,7 +178,7 @@ export function drawWaveformForLine(container, line) {
 // PyQt6 Bridge Integration
 // ══════════════════════════════════════════════════════════════════════════════
 
-window._aiResultCallback = null;
+window._autoTimeResultCallback = null;
 
 // Called by Python to load audio from a native file dialog path
 export function loadAudioFromPath(path) {
@@ -246,17 +246,17 @@ export function clearDebugLog() {
 window.appendDebugLog = appendDebugLog;
 window.clearDebugLog = clearDebugLog;
 
-// Called by Python with AI transcription results (word-level timestamps)
-export function handleAIResult(jsonStr) {
-    console.log('[DBG JS] handleAIResult called  S.whisperRunning=' + S.whisperRunning + '  _aiProcessing=' + window._aiProcessing + '  hasCallback=' + !!window._aiResultCallback);
-    if (window._aiResultCallback) {
-        window._aiResultCallback(jsonStr);
-        window._aiResultCallback = null;
+// Called by Python with Auto-Time transcription results (word-level timestamps)
+export function handleAutoTimeResult(jsonStr) {
+    console.log('[DBG JS] handleAutoTimeResult called  S.whisperRunning=' + S.whisperRunning + '  _autoTimeProcessing=' + window._autoTimeProcessing + '  hasCallback=' + !!window._autoTimeResultCallback);
+    if (window._autoTimeResultCallback) {
+        window._autoTimeResultCallback(jsonStr);
+        window._autoTimeResultCallback = null;
     }
 }
 
 // Expose bridge-called functions on window for Python _run_js
-window.handleAIResult = handleAIResult;
+window.handleAutoTimeResult = handleAutoTimeResult;
 window.loadAudioFromPath = loadAudioFromPath;
 window.loadLyricsFromPath = loadLyricsFromPath;
 
@@ -291,7 +291,7 @@ let _bridgeReadyListener = null;
     }
 
     window.startAutoTime = async function() {
-        console.log('[DBG JS] startAutoTime called  audioBuffer=' + !!S.audioBuffer + '  S.whisperRunning=' + S.whisperRunning + '  _aiProcessing=' + window._aiProcessing);
+        console.log('[DBG JS] startAutoTime called  audioBuffer=' + !!S.audioBuffer + '  S.whisperRunning=' + S.whisperRunning + '  _autoTimeProcessing=' + window._autoTimeProcessing);
         if (!S.audioBuffer) { console.warn('[aria-player] startAutoTime: no audio buffer'); return; }
         if (S.whisperRunning) { console.warn('[DBG JS] startAutoTime BLOCKED: S.whisperRunning=true'); return; }
         if (!bridge.isReady()) {
@@ -406,28 +406,28 @@ let _bridgeReadyListener = null;
                 $('vram-warning-modal').style.display = 'flex';
             });
             if (!switched) return;
-            // Persist the switch via ai.js's change handler, then run with it.
+            // Persist the switch via auto-time.js's change handler, then run with it.
             modelKey = 'parakeet_0.6B';
             var selV = $('auto-time-model-select');
             selV.value = modelKey;
             selV.dispatchEvent(new Event('change'));
         }
 
-        console.log('[DBG JS] startAutoTime: setting S.whisperRunning=true, _aiProcessing=true');
+        console.log('[DBG JS] startAutoTime: setting S.whisperRunning=true, _autoTimeProcessing=true');
         S.whisperRunning = true;
-        window._aiProcessing = true;
+        window._autoTimeProcessing = true;
         $('auto-time-start').disabled = true;
         $('auto-time-consent').style.display = 'none';
     $('auto-time-running').style.display = 'block';
-    $('auto-time-status').textContent = 'Starting AI processing...';
+    $('auto-time-status').textContent = 'Starting Auto-Time...';
         $('auto-time-status-detail').textContent = '';
         $('auto-time-elapsed').textContent = '';
         startElapsedTimer();
 
-        var aiStatus = $('ai-status');
-        if (aiStatus) {
-            $('ai-status-text').textContent = 'Starting...';
-            aiStatus.style.display = 'flex';
+        var autoTimeStatus = $('auto-time-processing-status');
+        if (autoTimeStatus) {
+            $('auto-time-processing-status-text').textContent = 'Starting...';
+            autoTimeStatus.style.display = 'flex';
         }
 
         var audioPath = window._nativeAudioPath || (typeof lastAudioFile !== 'undefined' && lastAudioFile && lastAudioFile.path) || '';
@@ -439,28 +439,28 @@ let _bridgeReadyListener = null;
         if (!audioPath) {
             showToast('No audio file path available. Please load audio via the File menu.');
             S.whisperRunning = false;
-            window._aiProcessing = false;
+            window._autoTimeProcessing = false;
             $('auto-time-start').disabled = false;
             hideAutoTimeModal();
             return;
         }
 
-        window._aiResultCallback = function(jsonStr) {
+        window._autoTimeResultCallback = function(jsonStr) {
             try {
                 const words = JSON.parse(jsonStr);
                 console.log('[DBG JS] result callback: clearing flags, words=' + words.length);
                 S.whisperRunning = false;
-                window._aiProcessing = false;
+                window._autoTimeProcessing = false;
                 $('auto-time-start').disabled = false;
 
-                var aiStatus = $('ai-status');
-                if (aiStatus) aiStatus.style.display = 'none';
+                var autoTimeStatus = $('auto-time-processing-status');
+                if (autoTimeStatus) autoTimeStatus.style.display = 'none';
                 $('auto-time-modal').style.display = 'flex';
 
                 var songName = String(audioPath).split(/[\\/]/).pop().replace(/\.[^.]+$/, '') || 'the current track';
 
                 if (!words.length) {
-                    console.warn('[aria-player] No words detected from AI result');
+                    console.warn('[aria-player] No words detected from Auto-Time result');
                     bridge.showDesktopNotification('Auto-Time Complete', 'No words were detected for ' + songName);
                     bridge.playSound('pop.wav');
                     hideAutoTimeModal();
@@ -486,11 +486,11 @@ let _bridgeReadyListener = null;
                 bridge.showDesktopNotification('Auto-Time Complete', words.length + ' words detected for ' + songName);
                 bridge.playSound('pop.wav');
             } catch (e) {
-                console.error('[Bridge] Failed to parse AI result:', e);
-                showToast('Failed to parse AI result: ' + e.message);
+                console.error('[Bridge] Failed to parse Auto-Time result:', e);
+                showToast('Failed to parse Auto-Time result: ' + e.message);
                 hideAutoTimeModal();
                 S.whisperRunning = false;
-                window._aiProcessing = false;
+                window._autoTimeProcessing = false;
                 $('auto-time-start').disabled = false;
             }
         };
@@ -509,31 +509,31 @@ let _bridgeReadyListener = null;
                         $('auto-time-status').textContent = 'Starting Transcription...';
                     }
                 }
-                var aiStatusText = $('ai-status-text');
-                if (aiStatusText) {
+                var autoTimeStatusText = $('auto-time-processing-status-text');
+                if (autoTimeStatusText) {
                     var short = msg.replace(/\.\.\./g, '').replace(/Processing chunk \d+\/\d+/, 'Processing audio').trim();
                     if (short.length > 40) short = short.substring(0, 37) + '...';
-                    aiStatusText.textContent = short || 'Processing...';
+                    autoTimeStatusText.textContent = short || 'Processing...';
                 }
             };
             bridge.onProgress(_onProgressHandler);
         }
 
-        if (!window._aiErrorConnected) {
-            window._aiErrorConnected = true;
+        if (!window._autoTimeErrorConnected) {
+            window._autoTimeErrorConnected = true;
             _onErrorHandler = function(msg) {
-                console.log('[AI Error]', msg);
+                console.log('[Auto-Time Error]', msg);
                 S.whisperRunning = false;
-                window._aiProcessing = false;
+                window._autoTimeProcessing = false;
                 stopElapsedTimer();
                 $('auto-time-start').disabled = false;
                 $('auto-time-status').textContent = 'Error';
                 $('auto-time-status-detail').textContent = msg;
-                var aiStatus = $('ai-status');
-                if (aiStatus) aiStatus.style.display = 'none';
+                var autoTimeStatus = $('auto-time-processing-status');
+                if (autoTimeStatus) autoTimeStatus.style.display = 'none';
                 $('auto-time-modal').style.display = 'flex';
                 $('auto-time-running').style.display = 'block';
-                showToast('AI processing failed: ' + msg);
+                showToast('Auto-Time processing failed: ' + msg);
                 bridge.showDesktopNotification('Auto-Time Failed', String(msg));
                 bridge.playSound('pop.wav');
             };
@@ -557,7 +557,7 @@ export function destroyEditor() {
     if (_onErrorHandler) {
         bridge.offError(_onErrorHandler);
         _onErrorHandler = null;
-        window._aiErrorConnected = false;
+        window._autoTimeErrorConnected = false;
     }
     if (_onDebugLogHandler) {
         bridge.offDebugLog(_onDebugLogHandler);
@@ -570,9 +570,9 @@ export function destroyEditor() {
 
     if (S.whisperRunning) {
         S.whisperRunning = false;
-        window._aiProcessing = false;
+        window._autoTimeProcessing = false;
     }
-    window._aiResultCallback = null;
+    window._autoTimeResultCallback = null;
 }
 
 // ── Playback-driven UI rendering ──

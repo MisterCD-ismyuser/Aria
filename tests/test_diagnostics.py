@@ -19,7 +19,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.state = self.root / "state"
         self.covers = self.data / "covers"
         self.backups = self.data / "backups"
-        self.ai = self.data / "ai-venv"
+        self.auto_time = self.data / "auto-time-venv"
         self.db = self.data / "library.db"
         self.config = self.root / "config.json"
         self.output = self.root / "diagnostics.zip"
@@ -57,7 +57,7 @@ class DiagnosticsTests(unittest.TestCase):
             patch.object(diagnostics, "CONFIG_FILE", self.config),
             patch.object(diagnostics, "COVERS_DIR", self.covers),
             patch.object(diagnostics, "BACKUPS_DIR", self.backups),
-            patch.object(diagnostics, "AI_VENV_DIR", self.ai),
+            patch.object(diagnostics, "AUTO_TIME_VENV_DIR", self.auto_time),
         ]
         for p in self._patches:
             p.start()

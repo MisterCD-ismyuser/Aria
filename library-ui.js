@@ -287,8 +287,8 @@ if (resetConfirmCancel) resetConfirmCancel.addEventListener('click', () => {
 
 const resetConfirmOk = document.getElementById('reset-confirm-ok');
 if (resetConfirmOk) resetConfirmOk.addEventListener('click', () => {
-    config.set('aria_ai_model', '');
-    config.set('aria_ai_lang', '');
+    config.set('aria_auto_time_model', '');
+    config.set('aria_auto_time_lang', '');
     config.set('demucs_model', '');
     config.set('installed_variant', '');
     document.getElementById('reset-confirm-modal').style.display = 'none';

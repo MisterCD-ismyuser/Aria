@@ -20,7 +20,7 @@ from pathlib import Path
 
 from app import __version__
 from app.paths import (
-    AI_VENV_DIR,
+    AUTO_TIME_VENV_DIR,
     BACKUPS_DIR,
     CONFIG_FILE,
     COVERS_DIR,
@@ -155,7 +155,7 @@ def _runtime_info() -> dict:
         "qt_known_good": _read_marker(runtime_dir / ".known_good"),
         "qt_failed_versions": failed,
         "qt_crashed_marker": _read_marker(runtime_dir / ".crashed"),
-        "ai_venv_present": AI_VENV_DIR.is_dir(),
+        "auto_time_venv_present": AUTO_TIME_VENV_DIR.is_dir(),
     }
 
 

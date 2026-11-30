@@ -7,7 +7,7 @@ glibc 2.39) so the artifacts match the bundled interpreter.
 For each GPU variant it:
   1. creates a clean venv,
   2. installs torch/torchaudio/torchvision from the matching PyTorch index,
-  3. installs the app's AI dependency set (extracted from app/web_bridge.py so
+  3. installs the app's Auto-Time dependency set (extracted from app/web_bridge.py so
      it can never drift from what the app's pip fallback installs),
   4. re-asserts the correct torch variant and drops orphaned CUDA packages,
   5. verifies the imports,
@@ -16,8 +16,8 @@ For each GPU variant it:
 Writes dist-at/manifest.json describing every artifact.
 
 Usage:
-    python3 packaging/build_ai_venvs.py                 # all variants
-    python3 packaging/build_ai_venvs.py cpu rocm        # subset
+    python3 packaging/build_auto_time_venvs.py                 # all variants
+    python3 packaging/build_auto_time_venvs.py cpu rocm        # subset
 """
 
 from __future__ import annotations
@@ -99,12 +99,12 @@ def run(cmd: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
 
 
 def load_dep_lists() -> dict:
-    """Extract the app's AI dependency lists from app/web_bridge.py.
+    """Extract the app's Auto-Time dependency lists from app/web_bridge.py.
 
     Parsed with ast so we never import web_bridge (it pulls in PyQt6).
     """
     tree = ast.parse((ROOT / "app" / "web_bridge.py").read_text())
-    want = {"_AI_DEPS", "_NO_DEPS_DEPS", "_NEMO_RUNTIME_DEPS", "_QWEN_RUNTIME_DEPS"}
+    want = {"_AUTO_TIME_DEPS", "_NO_DEPS_DEPS", "_NEMO_RUNTIME_DEPS", "_QWEN_RUNTIME_DEPS"}
     out: dict = {}
     for node in tree.body:
         if isinstance(node, ast.Assign):
@@ -203,8 +203,8 @@ def build_variant(name: str, cfg: dict, deps: dict) -> dict:
             _pip(py, "--index-url", index, *triton_specs)
     # torchvision/torchaudio pull numpy/pillow; be explicit.
     _pip(py, "--index-url", "https://pypi.org/simple", "numpy", "pillow")
-    # 2) AI deps from PyPI.
-    _pip(py, *deps["_AI_DEPS"])
+    # 2) Auto-Time deps from PyPI.
+    _pip(py, *deps["_AUTO_TIME_DEPS"])
     # 3) packages that must be installed --no-deps.
     for pkg in deps["_NO_DEPS_DEPS"]:
         _pip(py, "--no-deps", pkg)
@@ -306,7 +306,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     log(f"wrote {manifest_path}")
-    log("If artifact sizes changed, update RUNTIME_SIZES in app/ai_runtime.py "
+    log("If artifact sizes changed, update RUNTIME_SIZES in app/auto_time_runtime.py "
         "so the first-run setup screen shows the real download size.")
     log("Next: create the HF repo and upload dist-at/ contents:")
     log("  hf upload MisterCD/aria-at-runtime dist-at . --repo-type model")

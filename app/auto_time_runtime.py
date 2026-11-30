@@ -1,10 +1,10 @@
 """Prebuilt Auto-Time runtime: download + unpack.
 
-Auto-Time's AI stack (torch + NeMo + demucs + ...) is heavy, and resolving it
+Auto-Time's Auto-Time stack (torch + NeMo + demucs + ...) is heavy, and resolving it
 with pip used to break every time PyTorch changed which wheels/indexes exist
 (e.g. `torch==2.6.0` is absent from most ROCm indexes -> "No matching
 distribution found"). Instead of resolving at install time we ship FROZEN
-site-packages trees — one per GPU class — built by build_ai_venvs.sh and
+site-packages trees — one per GPU class — built by build_auto_time_venvs.sh and
 hosted on Hugging Face, and just download the matching one.
 
 Artifacts (public repo, see HF_REPO):
@@ -31,7 +31,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from app._binaries import ai_site_packages, ai_venv_dir
+from app._binaries import auto_time_site_packages, auto_time_venv_dir
 
 # Public model repo that hosts the frozen runtimes + manifest.json.
 HF_REPO = os.environ.get("ARIA_AT_REPO", "MisterCD/aria-at-runtime")
@@ -49,7 +49,7 @@ _CHUNK = 1 << 20  # 1 MiB
 
 # Actual compressed artifact sizes in bytes (mirrored from manifest.json r1).
 # Used to show an accurate first-run download size WITHOUT a network call.
-# Update these whenever a new runtime version is uploaded; build_ai_venvs.py
+# Update these whenever a new runtime version is uploaded; build_auto_time_venvs.py
 # prints the sizes it produced.
 RUNTIME_SIZES = {
     "cpu": 656_782_019,
@@ -235,8 +235,8 @@ def install_runtime(variant: str, *, progress_cb=None, status_cb=None,
                     debug_cb=None, cancel_check=None) -> dict:
     """Download, verify and unpack the runtime artifact for `variant`.
 
-    Downloads to ai-venv/.download, unpacks to a staging dir, then atomically
-    swaps it into place at ai-venv/lib/pythonX.Y/site-packages.
+    Downloads to auto-time-venv/.download, unpacks to a staging dir, then atomically
+    swaps it into place at auto-time-venv/lib/pythonX.Y/site-packages.
     Returns {"variant", "file", "torch_version"}.
     """
     def _status(msg):
@@ -256,7 +256,7 @@ def install_runtime(variant: str, *, progress_cb=None, status_cb=None,
     url = f"{_HF_BASE}/{fname}"
     _dbg(f"[AT] manifest ok: variant={variant} file={fname} size={size}")
 
-    venv = ai_venv_dir()
+    venv = auto_time_venv_dir()
     venv.mkdir(parents=True, exist_ok=True)
     # Download + unpacked copy both live on disk at once; budget ~2x + headroom.
     if not _free_space_ok(venv, (size * 2) + (2 << 30)):
@@ -272,7 +272,7 @@ def install_runtime(variant: str, *, progress_cb=None, status_cb=None,
     download(url, archive, sha256=sha, size=size,
              progress_cb=progress_cb, cancel_check=cancel_check)
 
-    target = ai_site_packages()
+    target = auto_time_site_packages()
     target.parent.mkdir(parents=True, exist_ok=True)
     staging = venv / "site-packages.staging"
     if staging.exists():
@@ -324,19 +324,19 @@ def install_runtime(variant: str, *, progress_cb=None, status_cb=None,
 def installed_marker() -> dict | None:
     """The marker written by the last successful install, or None."""
     try:
-        return json.loads((ai_venv_dir() / MARKER_NAME).read_text())
+        return json.loads((auto_time_venv_dir() / MARKER_NAME).read_text())
     except Exception:
         return None
 
 
 def self_test() -> dict:
-    """Import torch in the AI env and report what it can use.
+    """Import torch in the Auto-Time env and report what it can use.
 
     Returns {"imported": bool, "version", "cuda", "hip", "count", "name"} or
     {"imported": False, "error": str}. `cuda` is True for ROCm too (torch uses
     the CUDA API for HIP).
     """
-    from app._binaries import ai_env, resolve_ai_python
+    from app._binaries import auto_time_env, resolve_auto_time_python
 
     code = (
         "import json, torch;"
@@ -351,8 +351,8 @@ def self_test() -> dict:
     )
     try:
         r = subprocess.run(
-            [resolve_ai_python(), "-s", "-c", code],
-            capture_output=True, text=True, timeout=120, env=ai_env(),
+            [resolve_auto_time_python(), "-s", "-c", code],
+            capture_output=True, text=True, timeout=120, env=auto_time_env(),
         )
     except Exception as e:
         return {"imported": False, "error": str(e)}
@@ -384,8 +384,8 @@ def self_test() -> dict:
                 )
                 try:
                     r2 = subprocess.run(
-                        [resolve_ai_python(), "-s", "-c", probe],
-                        capture_output=True, text=True, timeout=120, env=ai_env(),
+                        [resolve_auto_time_python(), "-s", "-c", probe],
+                        capture_output=True, text=True, timeout=120, env=auto_time_env(),
                     )
                     info["compute"] = (r2.returncode == 0
                                        and "COMPUTE_OK" in (r2.stdout or ""))

@@ -1,4 +1,4 @@
-"""QWebChannel bridge — exposes AI backend to JavaScript."""
+"""QWebChannel bridge — exposes Auto-Time backend to JavaScript."""
 
 import json
 import logging
@@ -16,17 +16,17 @@ from PyQt6.QtCore import QObject, pyqtSlot, pyqtSignal, QThread, QTimer
 from PyQt6.QtWidgets import QFileDialog
 from PyQt6.QtGui import QFontDatabase
 
-from app.ai_backend import (
-    AIBackend, ASR_MODELS, DEMUCS_MODELS, ROFORMER_MODELS, DEFAULT_ASR_MODEL,
+from app.auto_time_backend import (
+    AutoTimeBackend, ASR_MODELS, DEMUCS_MODELS, ROFORMER_MODELS, DEFAULT_ASR_MODEL,
     DEFAULT_DEMUCS_MODEL,
-    check_torch_status, check_ai_backends, is_model_cached,
+    check_torch_status, check_auto_time_backends, is_model_cached,
     get_all_models_status, download_model, delete_model,
     check_vram_for_model,
 )
 from app.gpu_detect import (
     detect_gpu, get_torch_install_args, runtime_variant,
 )
-from app._binaries import resolve_ai_python, ensure_ai_venv, ai_env
+from app._binaries import resolve_auto_time_python, ensure_auto_time_venv, auto_time_env
 from app.library import (
     init_db, get_library_json, get_song, get_song_by_path,
     search_songs, insert_song, update_song, delete_song,
@@ -207,9 +207,9 @@ def _norm_country(raw: str) -> str:
 
 # Extra packages to install alongside torch
 # Version-locked to the exact set known to work together (verified on
-# Python 3.12). Exact pins keep the on-demand AI install reproducible so it
+# Python 3.12). Exact pins keep the on-demand Auto-Time install reproducible so it
 # never needs a compiler or a lucky dependency resolution.
-_AI_DEPS = [
+_AUTO_TIME_DEPS = [
     "demucs==4.1.0",
     "dora-search==0.1.12",
     "julius==0.2.8",
@@ -342,7 +342,7 @@ def _vram_guard_message(backend, model_key):
 
 
 class _Worker(QThread):
-    """Background thread for AI operations so the UI stays responsive."""
+    """Background thread for Auto-Time operations so the UI stays responsive."""
 
     result_ready = pyqtSignal(str)
     progress = pyqtSignal(str)
@@ -372,7 +372,7 @@ class _Worker(QThread):
         except Exception as e:
             print(f"[DBG Worker] {_tid} fn EXCEPTION: {e} cancel_event={self.cancel_event.is_set()}", flush=True)
             if not self.cancel_event.is_set():
-                logger.exception("AI worker failed")
+                logger.exception("Auto-Time worker failed")
                 self.error.emit(str(e))
         print(f"[DBG Worker] {_tid} run() END", flush=True)
 
@@ -390,7 +390,7 @@ def _bundled_wheels_dir() -> Path | None:
     diffq (Auto-Time quantizer) ships no binary wheel on PyPI, so installing
     it from source needs a C compiler most user machines don't have. The
     build pre-builds the cp312 wheel with the same python-standalone
-    interpreter as the AI venv and drops it in $APPDIR/usr/share/aria-wheels.
+    interpreter as the Auto-Time venv and drops it in $APPDIR/usr/share/aria-wheels.
     In dev, packaging/prebuilt-wheels/ is used when present. Returns None if
     no wheels are available (pip falls back to PyPI-only behavior).
     """
@@ -423,10 +423,10 @@ class _InstallWorker(QThread):
     finished = pyqtSignal(bool, str)  # (success, message)
     dbg_output = pyqtSignal(str)      # all pip output lines
 
-    def __init__(self, torch_pkgs, ai_pkgs, index_url=None, force_reinstall=False):
+    def __init__(self, torch_pkgs, auto_time_pkgs, index_url=None, force_reinstall=False):
         super().__init__()
         self._torch_pkgs = torch_pkgs
-        self._ai_pkgs = ai_pkgs
+        self._auto_time_pkgs = auto_time_pkgs
         self._index_url = index_url
         self._force_reinstall = force_reinstall
 
@@ -467,8 +467,8 @@ class _InstallWorker(QThread):
         try:
             # Target Python for pip: in dev this is the running interpreter
             # (project venv, unchanged); in packaged builds it's the per-user
-            # on-demand AI venv, created on first use.
-            py = ensure_ai_venv()
+            # on-demand Auto-Time venv, created on first use.
+            py = ensure_auto_time_venv()
 
             # ── Step 1: Install torch/torchaudio from GPU index ONLY ──
             # No --extra-index-url so pip can't fall back to CUDA from PyPI.
@@ -490,15 +490,15 @@ class _InstallWorker(QThread):
                 self.finished.emit(False, f"PyTorch install failed (exit code {rc1})")
                 return
 
-            # ── Step 2: Install AI deps from PyPI ──
+            # ── Step 2: Install Auto-Time deps from PyPI ──
             # Does NOT include nemo-toolkit (it's in _NO_DEPS_DEPS, installed in Step 2b
             # with --no-deps to avoid its transformers~=4.53.0 pin). constraints.txt is
             # intentionally empty — Steps 2c-2f handle version upgrades individually.
             constraints = Path(__file__).parent.parent / "constraints.txt"
-            ai_cmd = [py, "-m", "pip", "install", "--upgrade"]
+            auto_time_cmd = [py, "-m", "pip", "install", "--upgrade"]
             if constraints.exists():
-                ai_cmd += ["--constraint", str(constraints)]
-            ai_cmd += self._ai_pkgs
+                auto_time_cmd += ["--constraint", str(constraints)]
+            auto_time_cmd += self._auto_time_pkgs
 
             # Prefer vendored prebuilt wheels (e.g. diffq is sdist-only on
             # PyPI; --prefer-binary makes pip take the local wheel instead of
@@ -506,23 +506,23 @@ class _InstallWorker(QThread):
             # have).
             wheels_dir = _bundled_wheels_dir()
             if wheels_dir is not None:
-                ai_cmd += ["--find-links", str(wheels_dir), "--prefer-binary"]
+                auto_time_cmd += ["--find-links", str(wheels_dir), "--prefer-binary"]
                 self.progress.emit(f"Using vendored wheels from {wheels_dir}")
 
             self._pct(47)
-            self.progress.emit("Installing AI packages...")
-            rc2, ai_output = self._run_pip(ai_cmd, "ai-deps")
+            self.progress.emit("Installing Auto-Time packages...")
+            rc2, auto_time_output = self._run_pip(auto_time_cmd, "auto-time-deps")
             if rc2 != 0:
-                error_lines = [l for l in ai_output if l and ("error" in l.lower() or "could not" in l.lower())]
+                error_lines = [l for l in auto_time_output if l and ("error" in l.lower() or "could not" in l.lower())]
                 detail = error_lines[-1] if error_lines else f"exit code {rc2}"
-                joined = "\n".join(ai_output)
+                joined = "\n".join(auto_time_output)
                 if "Preparing metadata" in joined or "Building wheel for" in joined:
                     detail += (
                         " (a package had to compile from source and no usable "
                         "C compiler was found — rebuild with updated "
                         "vendored wheels in packaging/prebuilt-wheels)"
                     )
-                self.finished.emit(False, f"AI packages install failed ({detail})")
+                self.finished.emit(False, f"Auto-Time packages install failed ({detail})")
                 return
 
             # ── Step 2b: Install packages that need --no-deps ──
@@ -540,7 +540,7 @@ class _InstallWorker(QThread):
             # ── Step 2g: Install nemo's runtime dependencies ──
             # nemo is installed --no-deps so it doesn't pull transformers~=4.53.0
             # or downgrade numpy/protobuf/ml_dtypes. Install its actual runtime
-            # deps here — these are already mostly satisfied by other AI deps,
+            # deps here — these are already mostly satisfied by other Auto-Time deps,
             # but this ensures nothing is missing.
             self._pct(67)
             self.progress.emit("Installing nemo runtime dependencies...")
@@ -776,8 +776,8 @@ class _RuntimeInstallWorker(QThread):
         self.progress.emit(f"[PCT]{int(done * 100 / total) if total else 0}")
 
     def _install(self, variant):
-        from app import ai_runtime
-        ai_runtime.install_runtime(
+        from app import auto_time_runtime
+        auto_time_runtime.install_runtime(
             variant,
             progress_cb=self._pct,
             status_cb=self.progress.emit,
@@ -786,13 +786,13 @@ class _RuntimeInstallWorker(QThread):
         )
 
     def run(self):
-        from app import ai_runtime
+        from app import auto_time_runtime
         try:
             self.progress.emit("[PCT]1")
             self._install(self._variant)
 
             self.progress.emit("[PCT]99")
-            info = ai_runtime.self_test()
+            info = auto_time_runtime.self_test()
             self.dbg_output.emit(f"[AT] self-test: {info}")
 
             if not info.get("imported"):
@@ -1354,7 +1354,7 @@ THUMBNAIL_SVG = '<?xml version="1.0" encoding="utf-8"?>\n<svg xmlns="http://www.
 
 class WebBridge(QObject):
     """
-    Bridge between Python AI backend and the HTML/JS frontend.
+    Bridge between Python Auto-Time backend and the HTML/JS frontend.
 
     Exposed to JS as `window.bridge` via QWebChannel.
     All slot calls from JS are async — use callbacks.
@@ -1384,7 +1384,7 @@ class WebBridge(QObject):
     shuffle_changed = pyqtSignal(bool)
     # Result of an Auto-Time dependency uninstall. Payload: JSON
     # {"status": "ok"|"error", "message": str}
-    ai_uninstall_done = pyqtSignal(str)
+    auto_time_uninstall_done = pyqtSignal(str)
 
     # ── Optical disc (CD/DVD/BD) ──
     # cd_state carries the same JSON returned by cd_status(). The phase-1
@@ -1415,7 +1415,7 @@ class WebBridge(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._backend = AIBackend(
+        self._backend = AutoTimeBackend(
             device="auto",
             progress_callback=lambda msg, pct: self.progress.emit(msg),
         )
@@ -1549,8 +1549,7 @@ class WebBridge(QObject):
                     suffix = key[len("audiobook_bookmark_"):]
                     if suffix.isdigit():
                         stale.append(key)
-                elif key in ("ai_hf_mirror", "ai_model_sources", "ai_model_sources_doc",
-                             "cd_edit_notice_hidden"):
+                elif key in ("cd_edit_notice_hidden",):
                     stale.append(key)
             for key in stale:
                 self._config_cache.pop(key, None)
@@ -1763,7 +1762,7 @@ class WebBridge(QObject):
 
     @pyqtSlot(result=str)
     def check_setup(self):
-        """Check if AI packages need installation. Returns JSON."""
+        """Check if Auto-Time packages need installation. Returns JSON."""
         _t0 = time.time()
         _tid = threading.current_thread().name
         worker_alive = self._worker is not None and self._worker.isRunning()
@@ -1782,7 +1781,7 @@ class WebBridge(QObject):
 
         # Actual download size for this machine's runtime artifact (shown on
         # the first-run setup screen). Read from constants, so no network call.
-        from app.ai_runtime import RUNTIME_SIZES, human_size
+        from app.auto_time_runtime import RUNTIME_SIZES, human_size
         rt = runtime_variant(gpu)
         rt_size = RUNTIME_SIZES.get(rt)
         runtime_sizes = {k: (human_size(v) if v else "")
@@ -1811,11 +1810,11 @@ class WebBridge(QObject):
         else:
             detail = "No GPU detected"
 
-        # Detect AI backends
-        ai_status = check_ai_backends()
+        # Detect Auto-Time backends
+        auto_time_status = check_auto_time_backends()
 
         # All packages that will be installed
-        all_pkgs = install_args["packages"] + _AI_DEPS
+        all_pkgs = install_args["packages"] + _AUTO_TIME_DEPS
 
         result = {
             "installed": status["installed"],
@@ -1834,11 +1833,11 @@ class WebBridge(QObject):
             "is_igpu": bool(gpu.get("is_igpu")),
             "message": status["message"],
             "demucs_device": gpu["torch_variant"],
-            "ai_backends": ai_status["backends"],
-            "ai_available": ai_status["available"],
-            "ai_missing": ai_status["missing"],
-            "ai_any_available": ai_status["any_available"],
-            "ai_sep_available": ai_status["sep_available"],
+            "auto_time_backends": auto_time_status["backends"],
+            "available_backends": auto_time_status["available"],
+            "missing_backends": auto_time_status["missing"],
+            "any_backend_available": auto_time_status["any_available"],
+            "separation_available": auto_time_status["sep_available"],
         }
         print(f"[DBG Setup] Result: {json.dumps(result, indent=2)}", flush=True)
         _result_json = json.dumps(result)
@@ -1852,9 +1851,9 @@ class WebBridge(QObject):
         """Return the memory plan for the current settings + Auto-Time selection.
 
         The UI uses this to warn before a run when the configured cap is below
-        the estimated need. Payload matches ai_memory.memory_plan().
+        the estimated need. Payload matches auto_time_memory.memory_plan().
         """
-        from app import ai_memory
+        from app import auto_time_memory
         try:
             device = getattr(self._backend, "device", "cpu")
             vram_mb = 0
@@ -1863,29 +1862,29 @@ class WebBridge(QObject):
                     vram_mb = int((detect_gpu() or {}).get("vram_mb") or 0)
                 except Exception:
                     pass
-            return json.dumps(ai_memory.plan_for_run(
+            return json.dumps(auto_time_memory.plan_for_run(
                 model_key, bool(use_demucs), separator_type, demucs_model,
                 device=device, vram_mb=vram_mb))
         except Exception as e:
             return json.dumps({"low": False, "error": str(e)})
 
     @pyqtSlot()
-    def uninstall_ai_packages(self):
-        """Uninstall the Auto-Time AI packages (torch + ASR/vocal deps) from the
-        AI environment in a background thread. Emits ai_uninstall_done on completion."""
-        threading.Thread(target=self._do_uninstall_ai, daemon=True).start()
+    def uninstall_auto_time_packages(self):
+        """Uninstall the Auto-Time Auto-Time packages (torch + ASR/vocal deps) from the
+        Auto-Time environment in a background thread. Emits auto_time_uninstall_done on completion."""
+        threading.Thread(target=self._do_uninstall_auto_time, daemon=True).start()
 
-    def _do_uninstall_ai(self):
+    def _do_uninstall_auto_time(self):
         try:
-            from app._binaries import ai_venv_dir, ensure_ai_venv
+            from app._binaries import auto_time_venv_dir, ensure_auto_time_venv
             if getattr(sys, "frozen", False):
-                if not ai_venv_dir().is_dir():
-                    self.ai_uninstall_done.emit(json.dumps({"status": "ok", "message": "Nothing to uninstall"}))
+                if not auto_time_venv_dir().is_dir():
+                    self.auto_time_uninstall_done.emit(json.dumps({"status": "ok", "message": "Nothing to uninstall"}))
                     return
-                # ensure_ai_venv repairs a dangling interpreter link (venv
+                # ensure_auto_time_venv repairs a dangling interpreter link (venv
                 # python symlinks into the ephemeral AppImage mount) before
                 # pip runs - a dead link must not read as "nothing installed".
-                py = ensure_ai_venv()
+                py = ensure_auto_time_venv()
             else:
                 py = sys.executable
             pkgs = ["torch", "torchaudio", "torchvision", "nemo-toolkit", "qwen-asr",
@@ -1897,19 +1896,19 @@ class WebBridge(QObject):
                 capture_output=True, text=True, timeout=180,
             )
             tail = (r.stdout or "")[-300:].strip()
-            self.ai_uninstall_done.emit(json.dumps({
+            self.auto_time_uninstall_done.emit(json.dumps({
                 "status": "ok" if r.returncode == 0 else "error",
                 "message": tail or ("Exit code %d" % r.returncode),
             }))
         except Exception as e:
-            self.ai_uninstall_done.emit(json.dumps({"status": "error", "message": str(e)}))
+            self.auto_time_uninstall_done.emit(json.dumps({"status": "error", "message": str(e)}))
 
     @pyqtSlot(str)
     def install_packages(self, variant):
         """Install the Auto-Time runtime for the detected GPU.
 
         Primary path: download the prebuilt site-packages tarball for the GPU
-        class (app/ai_runtime.py) — no pip resolution, so PyTorch index/version
+        class (app/auto_time_runtime.py) — no pip resolution, so PyTorch index/version
         changes can never break it. If the runtime source is unavailable the
         worker sets should_fallback and _on_install_finished retries via pip.
         """
@@ -1931,7 +1930,7 @@ class WebBridge(QObject):
         self._install_worker.start()
 
     def _start_pip_install(self, variant):
-        """pip fallback: install torch + AI deps from the PyTorch/PyPI indexes.
+        """pip fallback: install torch + Auto-Time deps from the PyTorch/PyPI indexes.
 
         Used when the prebuilt runtime cannot be fetched. Emits progress
         signals during install, then result_ready on completion.
@@ -1947,13 +1946,13 @@ class WebBridge(QObject):
             print("[DBG Install] Override to CPU variant")
 
         # Split: torch packages install from GPU-specific index (no extra-index-url
-        # so pip can't fall back to CUDA torch on PyPI). AI deps install separately
+        # so pip can't fall back to CUDA torch on PyPI). Auto-Time deps install separately
         # from PyPI (with extra-index-url for safety).
         torch_pkgs = install_args["packages"]
-        ai_pkgs = _AI_DEPS
+        auto_time_pkgs = _AUTO_TIME_DEPS
         index_url = install_args.get("index_url")
         print(f"[DBG Install] Torch packages: {torch_pkgs}", flush=True)
-        print(f"[DBG Install] AI packages: {ai_pkgs}", flush=True)
+        print(f"[DBG Install] Auto-Time packages: {auto_time_pkgs}", flush=True)
         print(f"[DBG Install] Index URL: {index_url}", flush=True)
 
         # Check if we need to force-reinstall due to torch variant mismatch
@@ -1965,7 +1964,7 @@ class WebBridge(QObject):
                 print(f"[DBG Install] Torch mismatch — will force reinstall (current={ts.get('variant')})", flush=True)
                 self.debug_log.emit(f"[CMD] Torch variant mismatch detected: {ts.get('variant')} — forcing reinstall")
 
-        self._install_worker = _InstallWorker(torch_pkgs, ai_pkgs, index_url, force_reinstall=force)
+        self._install_worker = _InstallWorker(torch_pkgs, auto_time_pkgs, index_url, force_reinstall=force)
         self._install_worker.progress.connect(self.progress.emit)
         self._install_worker.dbg_output.connect(self.debug_log.emit)
         self._install_worker.finished.connect(self._on_install_finished)
@@ -1993,7 +1992,7 @@ class WebBridge(QObject):
             device = actual.get("device", "cpu")
 
             # Re-initialize backend with the device that torch actually supports
-            self._backend = AIBackend(
+            self._backend = AutoTimeBackend(
                 device=device,
             progress_callback=lambda msg, pct: self.progress.emit(msg),
             )
@@ -2003,16 +2002,16 @@ class WebBridge(QObject):
                 "variant": variant,
                 "gpu_name": gpu_name,
                 "demucs_device": variant,
-                "ai_backends": self._backend.backends,
+                "auto_time_backends": self._backend.backends,
             }))
             # Invalidate the cached check_setup result so the next call
             # re-runs detection with the freshly installed torch packages.
             self._last_check_setup_result = None
-            self.show_desktop_notification("AI Setup Complete", message or "Packages installed successfully")
+            self.show_desktop_notification("Auto-Time Setup Complete", message or "Packages installed successfully")
             self.play_sound("pop.wav")
         else:
             self.error.emit(message)
-            self.show_desktop_notification("AI Setup Failed", message)
+            self.show_desktop_notification("Auto-Time Setup Failed", message)
             self.play_sound("pop.wav")
 
     def _verify_torch_capability(self):
@@ -2022,7 +2021,7 @@ class WebBridge(QObject):
         """
         try:
             proc = subprocess.run(
-                [resolve_ai_python(), "-s", "-c",
+                [resolve_auto_time_python(), "-s", "-c",
                  "import json, torch; "
                  "c = torch.cuda.is_available(); "
                  "x = bool(getattr(torch,'xpu',None) and torch.xpu.is_available()); "
@@ -2032,7 +2031,7 @@ class WebBridge(QObject):
                  "        (torch.xpu.get_device_name(0) if x and n > 0 else 'Unknown GPU')); "
                  "print(json.dumps({'version': torch.__version__, 'cuda': c, 'xpu': x, 'hip': h, 'count': n, 'name': name}))"],
                 capture_output=True, text=True, timeout=15,
-                env=ai_env(),
+                env=auto_time_env(),
             )
             for line in proc.stdout.strip().split("\n"):
                 line = line.strip()
@@ -2058,9 +2057,9 @@ class WebBridge(QObject):
                         )
                         try:
                             r2 = subprocess.run(
-                                [resolve_ai_python(), "-s", "-c", probe],
+                                [resolve_auto_time_python(), "-s", "-c", probe],
                                 capture_output=True, text=True, timeout=120,
-                                env=ai_env(),
+                                env=auto_time_env(),
                             )
                             compute_ok = (r2.returncode == 0
                                           and "COMPUTE_OK" in (r2.stdout or ""))
@@ -5986,7 +5985,7 @@ class WebBridge(QObject):
             "demucs_loaded": self._backend._separator is not None,
             "roformer_loaded": self._backend._roformer_separator is not None,
             "loaded_models": self._backend._loaded_model_keys,
-            "ai_backends": self._backend.backends,
+            "auto_time_backends": self._backend.backends,
             "asr_models": ASR_MODELS,
             "demucs_models": DEMUCS_MODELS,
             "roformer_models": ROFORMER_MODELS,
@@ -6088,7 +6087,7 @@ class WebBridge(QObject):
             # Don't block — just terminate and let it die in the background
             self._worker.terminate()
             print(f"[DBG RunAT] {_tid} old worker terminate() called (non-blocking)", flush=True)
-            # AI work runs in separate worker processes (torch never loads
+            # Auto-Time work runs in separate worker processes (torch never loads
             # here), so there is no CUDA cache to empty in this process.
             import gc; gc.collect()
             # Clean up backend model references
@@ -6152,7 +6151,7 @@ class WebBridge(QObject):
     def run_demucs_only(self, audio_path, output_path):
         """Run vocal separation only. Returns path to vocals WAV."""
         if self._worker and self._worker.isRunning():
-            self.error.emit("AI processing already in progress")
+            self.error.emit("Auto-Time is already running")
             return
 
         def _do():
@@ -6176,7 +6175,7 @@ class WebBridge(QObject):
     def run_transcribe_only(self, audio_path, language, model_key):
         """Run transcription only. Returns word list as JSON."""
         if self._worker and self._worker.isRunning():
-            self.error.emit("AI processing already in progress")
+            self.error.emit("Auto-Time is already running")
             return
 
         _vram_msg = _vram_guard_message(self._backend, model_key)
@@ -6201,7 +6200,7 @@ class WebBridge(QObject):
     # ── Pre-load models ──
 
     @pyqtSlot(str)
-    def load_ai_model(self, model_key):
+    def load_auto_time_model(self, model_key):
         """Pre-load an ASR model in the background."""
         if self._worker and self._worker.isRunning():
             self.error.emit("A model is already loading")
@@ -6217,7 +6216,7 @@ class WebBridge(QObject):
     def run_roformer_only(self, audio_path, output_path):
         """Run vocal separation with BS-RoFormer only. Returns path to vocals WAV."""
         if self._worker and self._worker.isRunning():
-            self.error.emit("AI processing already in progress")
+            self.error.emit("Auto-Time is already running")
             return
 
         def _do():
@@ -6239,7 +6238,7 @@ class WebBridge(QObject):
 
     @pyqtSlot()
     def cancel(self):
-        """Cancel the current AI operation (non-blocking)."""
+        """Cancel the current Auto-Time operation (non-blocking)."""
         _t0 = time.time()
         _tid = threading.current_thread().name
         worker_alive = self._worker is not None and self._worker.isRunning()
@@ -6258,7 +6257,7 @@ class WebBridge(QObject):
             self._backend._roformer_separator = None
             self._backend._asr_proc = None
             self._backend._sep_proc = None
-            # AI work runs in separate worker processes (torch never loads
+            # Auto-Time work runs in separate worker processes (torch never loads
             # here), so there is no CUDA cache to empty in this process.
             import gc; gc.collect()
             # Kill orphaned child processes immediately (loky/joblib workers from audio_separator)
@@ -6347,7 +6346,7 @@ class WebBridge(QObject):
 
     @pyqtSlot(result=bool)
     def is_processing(self):
-        """Check if an AI operation is currently running."""
+        """Check if an Auto-Time operation is currently running."""
         _worker_alive = self._worker is not None and self._worker.isRunning()
         _install_alive = self._install_worker is not None and self._install_worker.isRunning()
         result = _worker_alive or _install_alive
@@ -6367,8 +6366,8 @@ class WebBridge(QObject):
     def debug_gpu(self):
         """Return current GPU debug info as JSON.
 
-        Torch never loads in this process (AI runs in worker subprocesses), so
-        torch fields are reported via the AI environment when available."""
+        Torch never loads in this process (Auto-Time runs in worker subprocesses), so
+        torch fields are reported via the Auto-Time environment when available."""
         info = {
             "torch_version": "N/A",
             "cuda_available": False,
@@ -6378,7 +6377,7 @@ class WebBridge(QObject):
             "device_name": "N/A",
             "hip_version": None,
             "demucs_device": self._backend.device,
-            "ai_backends": self._backend.backends,
+            "auto_time_backends": self._backend.backends,
         }
         try:
             import json as _json
@@ -6394,8 +6393,8 @@ class WebBridge(QObject):
                 "'bench':str(torch.backends.cudnn.benchmark) if hasattr(torch.backends,'cudnn') else 'N/A'"
                 "}))"
             )
-            out = _sp.run([resolve_ai_python(), "-s", "-c", probe],
-                          capture_output=True, text=True, timeout=10, env=ai_env())
+            out = _sp.run([resolve_auto_time_python(), "-s", "-c", probe],
+                          capture_output=True, text=True, timeout=10, env=auto_time_env())
             line = ""
             for l in reversed((out.stdout or "").splitlines()):
                 if l.strip().startswith("{"):

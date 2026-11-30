@@ -1617,14 +1617,14 @@ setTimeout(function(){
                             <i class="fas fa-box-open" style="color:var(--accent);"></i>
                             <div>
                                 <div style="font-weight:600; font-size: calc(14px + var(--font-offset));">Manage Models</div>
-                                <div style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted); margin-top:2px;">Download, view, and delete cached AI models</div>
+                                <div style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted); margin-top:2px;">Download, view, and delete cached Auto-Time models</div>
                             </div>
                         </button>
                         <button class="btn" id="settings-reset-auto-time" style="width:100%; text-align:left; padding:12px 16px; height:auto; min-height:auto; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:flex-start; gap:10px; margin-top:8px;">
                             <i class="fas fa-trash" style="color:#e74c3c;"></i>
                             <div>
                                 <div style="font-weight:600; font-size: calc(14px + var(--font-offset));">Uninstall Auto-Time Dependencies</div>
-                                <div style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted); margin-top:2px;">Remove AI dependencies (torch, ASR and vocal separation packages). Auto-Time will reinstall them on next use.</div>
+                                <div style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted); margin-top:2px;">Remove Auto-Time dependencies (PyTorch, transcription and vocal-separation packages). Auto-Time will reinstall them on next use.</div>
                             </div>
                         </button>
                         <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
@@ -1632,7 +1632,7 @@ setTimeout(function(){
                                 <div style="font-weight:600; font-size: calc(14px + var(--font-offset));">Memory limit</div>
                                 <div style="font-size: calc(12px + var(--font-offset)); color:var(--text-muted); margin-top:2px;">Auto-Time adapts (fewer threads, separation may be skipped) to stay under this. Auto uses 60% of RAM.</div>
                             </div>
-                            <select id="settings-ai-memory-limit" style="background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:4px; padding:4px 8px; font-size: calc(12px + var(--font-offset)); cursor:pointer; outline:none; flex-shrink:0;">
+                            <select id="settings-auto-time-memory-limit" style="background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:4px; padding:4px 8px; font-size: calc(12px + var(--font-offset)); cursor:pointer; outline:none; flex-shrink:0;">
                                 <option value="0">Auto (60%)</option>
                                 <option value="2048">2 GB</option>
                                 <option value="4096">4 GB</option>
@@ -1642,13 +1642,13 @@ setTimeout(function(){
                                 <option value="-1">Unlimited</option>
                             </select>
                         </div>
-                        <div id="settings-ai-memory-warning" style="display:none; margin-top:10px; font-size: calc(12px + var(--font-offset)); color:#faad14; line-height:1.5;"></div>
+                        <div id="settings-auto-time-memory-warning" style="display:none; margin-top:10px; font-size: calc(12px + var(--font-offset)); color:#faad14; line-height:1.5;"></div>
                         <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
                             <div>
                                 <div style="font-weight:600; font-size: calc(14px + var(--font-offset));">CPU threads</div>
                                 <div style="font-size: calc(12px + var(--font-offset)); color:var(--text-muted); margin-top:2px;">Fewer threads use less RAM. Auto caps at 4.</div>
                             </div>
-                            <select id="settings-ai-cpu-threads" style="background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:4px; padding:4px 8px; font-size: calc(12px + var(--font-offset)); cursor:pointer; outline:none; flex-shrink:0;">
+                            <select id="settings-auto-time-cpu-threads" style="background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:4px; padding:4px 8px; font-size: calc(12px + var(--font-offset)); cursor:pointer; outline:none; flex-shrink:0;">
                                 <option value="0">Auto</option>
                                 <option value="1">1</option>
                                 <option value="2">2</option>
@@ -1917,7 +1917,7 @@ setTimeout(function(){
                 <div><b>PyQt6 &amp; PyQt6-WebEngine</b> - Qt6 bindings for Python. The window, menus, and embedded browser that runs the whole UI.</div>
                 <div style="margin:2px 0 12px;"><span>GPL v3</span> · <a href="https://www.riverbankcomputing.com/software/pyqt/" target="_blank" rel="noopener" style="color:var(--accent); text-decoration:none;">www.riverbankcomputing.com/software/pyqt</a></div>
 
-                <div style="font-size:calc(15px + var(--font-offset)); font-weight:700; color:var(--text-main); margin:18px 0 8px;">AI &amp; Machine Learning</div>
+                <div style="font-size:calc(15px + var(--font-offset)); font-weight:700; color:var(--text-main); margin:18px 0 8px;">Auto-Time &amp; Machine Learning</div>
                 <table style="width:100%; border-collapse:collapse; margin:0 0 12px;">
                     <thead><tr><th style="text-align:left; padding:6px 10px; border-bottom:1px solid var(--border); color:var(--text-main); font-weight:600;">Project</th><th style="text-align:left; padding:6px 10px; border-bottom:1px solid var(--border); color:var(--text-main); font-weight:600;">For</th><th style="text-align:left; padding:6px 10px; border-bottom:1px solid var(--border); color:var(--text-main); font-weight:600;">License</th></tr></thead>
                     <tbody>
@@ -2024,7 +2024,7 @@ setTimeout(function(){
                 <button class="icon-btn" id="reset-confirm-close"><i class="fas fa-times"></i></button>
             </div>
             <p style="color:var(--text-muted); font-size: calc(13px + var(--font-offset)); line-height:1.5; margin:0 0 16px 0;">
-                This will remove the downloaded AI dependencies (PyTorch, speech recognition and vocal separation packages) from your system.
+                This will remove the downloaded Auto-Time dependencies (PyTorch, speech recognition and vocal separation packages) from your system.
                 <br><br>
                 The next time you open Auto-Time, the setup will reinstall them automatically based on your hardware (GPU or CPU).
             </p>

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build the frozen Auto-Time runtime tarballs (see packaging/build_ai_venvs.py).
+# Build the frozen Auto-Time runtime tarballs (see packaging/build_auto_time_venvs.py).
 #
 # Run on the SAME base as the AppImage: Ubuntu 24.04, Python 3.12, glibc 2.39.
 # Produces dist-at/aria-at-<variant>-r<N>.tar.zst + dist-at/manifest.json.
 #
 # Usage:
-#   ./build_ai_venvs.sh            # all (cpu, cuda12, cuda128, rocm, xpu)
-#   ./build_ai_venvs.sh cpu rocm   # subset
+#   ./build_auto_time_venvs.sh            # all (cpu, cuda12, cuda128, rocm, xpu)
+#   ./build_auto_time_venvs.sh cpu rocm   # subset
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -31,4 +31,4 @@ if ! "$PY" -c "import ensurepip" >/dev/null 2>&1; then
 fi
 
 echo "=== Auto-Time runtime build (python: $($PY --version 2>&1)) ==="
-exec "$PY" packaging/build_ai_venvs.py "$@"
+exec "$PY" packaging/build_auto_time_venvs.py "$@"

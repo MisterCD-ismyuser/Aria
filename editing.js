@@ -1102,29 +1102,29 @@ export async function nudgeTime(ms) {
 }
 
 // ── Auto-Time Button Handlers ──
-$('btn-auto-time').onclick = async () => { const {showAutoTimeModal}=await import('./ai.js');showAutoTimeModal(); };
+$('btn-auto-time').onclick = async () => { const {showAutoTimeModal}=await import('./auto-time.js');showAutoTimeModal(); };
 $('auto-time-start').onclick = () => window.startAutoTime();
 $('auto-time-cancel').onclick = async () => {
-    console.log('[DBG JS] auto-time-cancel clicked  whisperRunning=' + S.whisperRunning + '  _aiProcessing=' + window._aiProcessing);
+    console.log('[DBG JS] auto-time-cancel clicked  whisperRunning=' + S.whisperRunning + '  _autoTimeProcessing=' + window._autoTimeProcessing);
     S.whisperRunning = false;
-    window._aiProcessing = false;
+    window._autoTimeProcessing = false;
     $('auto-time-start').disabled = false;
     console.log('[DBG JS] flags cleared, calling bridge.cancel()...');
     if (bridge.isReady()) {
         bridge.cancel();
     }
     console.log('[DBG JS] bridge.cancel() returned, hiding modal');
-    const {hideAutoTimeModal}=await import('./ai.js');hideAutoTimeModal();
+    const {hideAutoTimeModal}=await import('./auto-time.js');hideAutoTimeModal();
 };
-$('auto-time-close-top').onclick = async () => { const {hideAutoTimeModal}=await import('./ai.js');hideAutoTimeModal(); };
-$('auto-time-discard').onclick = async () => { const {hideAutoTimeModal}=await import('./ai.js');hideAutoTimeModal(); };
+$('auto-time-close-top').onclick = async () => { const {hideAutoTimeModal}=await import('./auto-time.js');hideAutoTimeModal(); };
+$('auto-time-discard').onclick = async () => { const {hideAutoTimeModal}=await import('./auto-time.js');hideAutoTimeModal(); };
 $('auto-time-abort').onclick = async () => {
-    console.log('[DBG JS] auto-time-abort clicked  whisperRunning=' + S.whisperRunning + '  _aiProcessing=' + window._aiProcessing);
+    console.log('[DBG JS] auto-time-abort clicked  whisperRunning=' + S.whisperRunning + '  _autoTimeProcessing=' + window._autoTimeProcessing);
     S.whisperRunning = false;
-    window._aiProcessing = false;
+    window._autoTimeProcessing = false;
     $('auto-time-start').disabled = false;
-    var aiStatus = $('ai-status');
-    if (aiStatus) aiStatus.style.display = 'none';
+    var autoTimeStatus = $('auto-time-processing-status');
+    if (autoTimeStatus) autoTimeStatus.style.display = 'none';
     $('auto-time-modal').style.display = 'flex';
     console.log('[DBG JS] flags cleared, calling bridge.cancel()...');
     if (bridge.isReady()) {
@@ -1132,11 +1132,11 @@ $('auto-time-abort').onclick = async () => {
     }
     if (S.whisperAbortController) S.whisperAbortController.abort();
     console.log('[DBG JS] bridge.cancel() returned, hiding modal');
-    const {hideAutoTimeModal}=await import('./ai.js');hideAutoTimeModal();
+    const {hideAutoTimeModal}=await import('./auto-time.js');hideAutoTimeModal();
 };
 $('auto-time-replace').onclick = async () => {
     if (config.get('aria_no_replace_warning', false)) {
-        const {applyWhisperReplace}=await import('./ai.js');applyWhisperReplace();
+        const {applyWhisperReplace}=await import('./auto-time.js');applyWhisperReplace();
         return;
     }
     $('replace-warning-modal').style.display = 'flex';
@@ -1147,9 +1147,9 @@ $('replace-warning-confirm').onclick = async () => {
         config.set('aria_no_replace_warning', true);
     }
     $('replace-warning-modal').style.display = 'none';
-    const {applyWhisperReplace}=await import('./ai.js');applyWhisperReplace();
+    const {applyWhisperReplace}=await import('./auto-time.js');applyWhisperReplace();
 };
-$('auto-time-align').onclick = async () => { const {applyWhisperAlign}=await import('./ai.js');applyWhisperAlign(); };
+$('auto-time-align').onclick = async () => { const {applyWhisperAlign}=await import('./auto-time.js');applyWhisperAlign(); };
 
 // ── Selection Logic ──
 $('check-all-lines').onclick = (e) => {

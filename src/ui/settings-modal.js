@@ -1,7 +1,7 @@
 import { $ } from '../../db.js';
 import { applyScrollbar } from './scrollbar.js';
 import { renderPresets, applyTheme, setCustomThemeVar, CUSTOM_VAR_KEYS, savePreset, getPresets } from '../../theme.js';
-import { showManageModelsModal, saveConfig, AI_MODEL_KEY, AI_LANG_KEY } from '../../ai.js';
+import { showManageModelsModal, saveConfig, AUTO_TIME_MODEL_KEY, AUTO_TIME_LANG_KEY } from '../../auto-time.js';
 import { getBindings, saveBindings, resetBindings, ACTION_LABELS, ACTION_CATEGORIES, CATEGORY_LABELS, COMPATIBLE_GROUPS, formatCombo } from '../../keybindings.js';
 import * as config from '../../config.js';
 import { closeOnOutsideClick } from './modal-helpers.js';
@@ -388,16 +388,16 @@ if ($('reset-confirm-ok')) $('reset-confirm-ok').onclick = () => {
     // Clear the saved model/language/demucs preferences too, so the next
     // Auto-Time open picks fresh hardware-appropriate defaults (a stale
     // CPU-picked model would otherwise stick after a reinstall).
-    config.set(AI_MODEL_KEY, '');
-    config.set(AI_LANG_KEY, '');
+    config.set(AUTO_TIME_MODEL_KEY, '');
+    config.set(AUTO_TIME_LANG_KEY, '');
     config.set('demucs_model', '');
     config.set('demucs_enabled', true);
     config.set('installed_variant', '');
     config.set('auto_time_force_setup', true);
     saveConfig();
     showSettingsToast('Uninstalling Auto-Time dependencies...');
-    bridge.uninstallAiPackages();
-    bridge.onAiUninstallDone((jsonStr) => {
+    bridge.uninstallAutoTimePackages();
+    bridge.onAutoTimeUninstallDone((jsonStr) => {
         $('reset-confirm-ok').disabled = false;
         var res = {};
         try { res = JSON.parse(jsonStr); } catch (_) {}
@@ -407,10 +407,10 @@ if ($('reset-confirm-ok')) $('reset-confirm-ok').onclick = () => {
 };
 
 // ── Auto-Time memory / CPU settings ──
-(function initAiMemorySettings() {
-    const memSel = $('settings-ai-memory-limit');
-    const thrSel = $('settings-ai-cpu-threads');
-    const warn = $('settings-ai-memory-warning');
+(function initAutoTimeMemorySettings() {
+    const memSel = $('settings-auto-time-memory-limit');
+    const thrSel = $('settings-auto-time-cpu-threads');
+    const warn = $('settings-auto-time-memory-warning');
 
     function refreshWarning() {
         if (!warn || !memSel) return;
@@ -428,27 +428,27 @@ if ($('reset-confirm-ok')) $('reset-confirm-ok').onclick = () => {
         }
     }
 
-    function loadAiMemorySettings() {
-        if (memSel) memSel.value = String(config.get('ai_memory_limit_mb', 0));
-        if (thrSel) thrSel.value = String(config.get('ai_cpu_threads', 0));
+    function loadAutoTimeMemorySettings() {
+        if (memSel) memSel.value = String(config.get('auto_time_memory_limit_mb', 0));
+        if (thrSel) thrSel.value = String(config.get('auto_time_cpu_threads', 0));
         refreshWarning();
     }
 
     if (memSel) {
         memSel.addEventListener('change', function() {
-            config.set('ai_memory_limit_mb', parseInt(this.value, 10));
+            config.set('auto_time_memory_limit_mb', parseInt(this.value, 10));
             saveConfig();
             refreshWarning();
         });
     }
     if (thrSel) {
         thrSel.addEventListener('change', function() {
-            config.set('ai_cpu_threads', parseInt(this.value, 10));
+            config.set('auto_time_cpu_threads', parseInt(this.value, 10));
             saveConfig();
         });
     }
-    document.addEventListener('open-settings', loadAiMemorySettings);
-    loadAiMemorySettings();
+    document.addEventListener('open-settings', loadAutoTimeMemorySettings);
+    loadAutoTimeMemorySettings();
 })();
 
 // ── Theme Picker ──

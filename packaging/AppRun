@@ -411,7 +411,7 @@ fi
 
 # ── Bundled tools on PATH ────────────────────────────────────────────
 # mpv/ffmpeg/ffprobe are bundled next to this launcher. Aria's own code
-# finds them via _binaries.resolve_bin(), but third-party libraries in AI
+# finds them via _binaries.resolve_bin(), but third-party libraries in Auto-Time
 # workers (e.g. audio-separator's shutil.which("ffmpeg")) only consult PATH,
 # and a desktop-launched AppImage never has the mount's usr/bin on it.
 case ":${PATH:-}:" in
@@ -421,7 +421,7 @@ esac
 
 # ── Keep big temp staging off RAM-backed /tmp ────────────────────────
 # Desktop sessions leave TMPDIR unset, so children stage into /tmp — a
-# systemd tmp.mount capped at 50% of RAM. The AI installer downloads
+# systemd tmp.mount capped at 50% of RAM. The Auto-Time installer downloads
 # multi-GB wheels there and dies mid-download with "Errno 122 Disk quota
 # exceeded" on low-RAM machines. Point TMPDIR at a stable per-user dir on
 # real disk instead (set unconditionally: predictable beats polite here).

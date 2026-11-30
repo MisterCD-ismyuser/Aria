@@ -1,4 +1,4 @@
-"""PyQt6 main window — wraps the HTML editor with native AI backend."""
+"""PyQt6 main window — wraps the HTML editor with native Auto-Time backend."""
 
 import os
 import sys
@@ -629,7 +629,7 @@ class LyricsEditorWindow(QMainWindow):
             except Exception:
                 pass
 
-        # Store current audio path for AI processing
+        # Store current audio path for Auto-Time processing
         self._current_audio_path = None
 
         # Register global for WebBridge.get_audio_path()
@@ -809,9 +809,9 @@ class LyricsEditorWindow(QMainWindow):
         )
 
     def _on_bridge_result(self, json_result):
-        """Pass AI results back to JS."""
+        """Pass Auto-Time results back to JS."""
         escaped = json_result.replace("\\", "\\\\").replace("'", "\\'")
-        self._run_js(f"handleAIResult('{escaped}')")
+        self._run_js(f"handleAutoTimeResult('{escaped}')")
 
     def _on_bridge_debug(self, message):
         """Log JS console debug output to the terminal. The message already
