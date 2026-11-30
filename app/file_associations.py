@@ -128,20 +128,20 @@ def _run(command: list[str]) -> subprocess.CompletedProcess[str]:
 
 def get_default_audio_handler(mime: str = "audio/mpeg") -> str:
     """Return the desktop file currently handling an audio MIME type."""
-    if shutil.which("xdg-mime"):
-        try:
-            result = _run(["xdg-mime", "query", "default", mime])
-            if result.returncode == 0:
-                return (result.stdout or "").strip()
-        except Exception:
-            pass
     if shutil.which("gio"):
         try:
             result = _run(["gio", "mime", mime])
             if result.returncode == 0:
                 for line in (result.stdout or "").splitlines():
-                    if line.startswith("Default application:"):
-                        return line.split(":", 1)[1].strip()
+                    if line.startswith("Default application") and ":" in line:
+                        return line.rsplit(":", 1)[1].strip()
+        except Exception:
+            pass
+    if shutil.which("xdg-mime"):
+        try:
+            result = _run(["xdg-mime", "query", "default", mime])
+            if result.returncode == 0:
+                return (result.stdout or "").strip()
         except Exception:
             pass
     return ""
@@ -153,12 +153,12 @@ def set_default_audio_player() -> dict:
     Returns JSON-safe status. This is only called from an explicit user
     action; startup never steals file associations.
     """
+    wrote = False
     xdg_mime = shutil.which("xdg-mime")
     if xdg_mime:
         try:
             result = _run([xdg_mime, "default", DESKTOP_FILE_NAME, *ALL_MIME_TYPES])
-            if result.returncode == 0:
-                return {"ok": True, "handler": DESKTOP_FILE_NAME}
+            wrote = wrote or result.returncode == 0
         except Exception:
             pass
 
@@ -173,10 +173,28 @@ def set_default_audio_player() -> dict:
             except Exception:
                 failures += 1
         if failures == 0:
-            return {"ok": True, "handler": DESKTOP_FILE_NAME}
-        return {"ok": False, "error": "Could not set all audio associations."}
+            wrote = True
 
-    return {"ok": False, "error": "xdg-mime and gio are unavailable."}
+    status = association_status()
+    if status["is_default"]:
+        return {
+            "ok": True,
+            "handler": DESKTOP_FILE_NAME,
+            "is_default": True,
+        }
+    if wrote:
+        return {
+            "ok": False,
+            "handler": status["handler"],
+            "is_default": False,
+            "error": (
+                f"Wrote the association, but the desktop still reports "
+                f"{status['handler'] or 'another application'} as the default."
+            ),
+        }
+    if not xdg_mime and not gio:
+        return {"ok": False, "error": "xdg-mime and gio are unavailable."}
+    return {"ok": False, "error": "Could not set all audio associations."}
 
 
 def association_status() -> dict:

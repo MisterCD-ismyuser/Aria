@@ -38,8 +38,7 @@ function wireButton(): void {
       const raw = await bridge.setDefaultAudioPlayer();
       const data = JSON.parse(raw || '{}');
       if (data.ok) {
-        if (statusEl) statusEl.textContent = 'Aria is your default audio player.';
-        btn.textContent = 'Default';
+        await refreshStatus();
         return;
       }
       if (statusEl) statusEl.textContent = data.error || 'Could not set the default audio player.';
