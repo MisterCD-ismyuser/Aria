@@ -139,10 +139,4 @@ https://specifications.freedesktop.org/mpris-spec/latest/
 
 ---
 
-## Why AGPL v3?
-
-Aria is licensed under the **GNU Affero General Public License v3.0** because I believe in free software. I believe in actually owning the things you buy — that no one should ever be able to tell you what you can and can't do with things you own. Knowledge should be shared, not hoarded.
-
----
-
 *If I've missed anyone, it's not intentional — open an issue or pull request.*
