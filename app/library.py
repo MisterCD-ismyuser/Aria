@@ -32,6 +32,7 @@ from app.paths import (
     repair_artist_image_path as _repair_artist_image_path,
 )
 from app.file_associations import AUDIO_EXTENSIONS
+from app import USER_AGENT
 
 # ── Every Noise at Once Genre Map ──────────────────────────────────
 # Bundled MIT-licensed data from https://github.com/AyrtonB/EveryNoise-Watch
@@ -1700,7 +1701,7 @@ def save_playlist_cover(playlist_id: int, source: str) -> str:
     try:
         if source.startswith("http://") or source.startswith("https://"):
             import urllib.request
-            req = urllib.request.Request(source, headers={"User-Agent": "Aria/2.1"})
+            req = urllib.request.Request(source, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=15) as resp, open(dest, "wb") as f:
                 f.write(resp.read())
         else:

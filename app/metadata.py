@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from app._binaries import resolve_bin
+from app import USER_AGENT
 
 FFMPEG = resolve_bin("ffmpeg", "FFMPEG_BIN")
 FFPROBE = resolve_bin("ffprobe", "FFPROBE_BIN")
@@ -693,7 +694,7 @@ def _lookup_musicbrainz(artist: str, album: str) -> Optional[Dict[str, Any]]:
             import urllib.parse as _uparse
             query = f'artist:"{artist}" AND release:"{album}"'
             url = f"{_MB_URL}?query={_uparse.quote(query)}&fmt=json&limit=3"
-            req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read().decode())
             _mark_result("mb", True)
@@ -1007,7 +1008,7 @@ def _mb_release_group_genres(mbid: str) -> dict:
         try:
             import urllib.parse as _uparse  # noqa: F401
             url = f"https://musicbrainz.org/ws/2/release-group/{mbid}?inc=genres+tags&fmt=json"
-            req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read().decode())
             _mark_result("mb", True)
@@ -1139,7 +1140,7 @@ def _lookup_mb_freetext(artist: str, title: str) -> Optional[Dict[str, Any]]:
             q = f'artist:"{artist}" AND recording:"{title}"'
             url = (f"https://musicbrainz.org/ws/2/recording?query={_uparse.quote(q)}"
                     f"&fmt=json&limit=1")
-            req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read().decode())
             _mark_result("mb", True)
@@ -1276,7 +1277,7 @@ def search_metadata(artist: str, album: str, title: str, is_album: bool) -> list
             query = f'artist:"{artist}" AND recording:"{title}"'
             url = f"https://musicbrainz.org/ws/2/recording/?query={_uparse.quote(query)}&fmt=json&limit=10&inc=release-groups"
         _wait_for_source("mb", _RATE_LIMIT_MB)
-        req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             data = json.loads(resp.read().decode())
         _mark_result("mb", True)
@@ -1537,7 +1538,7 @@ def download_cover_art(cover_url: str, artist: str, album: str, alongside_music:
         return str(dest)
 
     try:
-        req = urllib.request.Request(cover_url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+        req = urllib.request.Request(cover_url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
         with urllib.request.urlopen(req, timeout=15) as resp:
             ct = resp.headers.get("Content-Type", "")
             if resp.status == 200 and ("image" in ct or "octet-stream" in ct):
@@ -2932,7 +2933,7 @@ def fetch_artist_data(artist_name: str, mbid: str = "") -> dict:
 
         print(f"[ArtistImage] TheAudioDB: {adb_url}")
         try:
-            req = urllib.request.Request(adb_url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+            req = urllib.request.Request(adb_url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 artists = data.get("artists")
@@ -2954,7 +2955,7 @@ def fetch_artist_data(artist_name: str, mbid: str = "") -> dict:
         wiki_url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(name)
         print(f"[ArtistImage] Wikipedia: {wiki_url}")
         try:
-            req = urllib.request.Request(wiki_url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+            req = urllib.request.Request(wiki_url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 if resp.status != 200:
                     print(f"[ArtistImage] Wikipedia HTTP {resp.status}")
@@ -2995,7 +2996,7 @@ def _download_artist_image(url: str, key: str, src: str) -> str:
         safe_key = "unknown"
     dest = _ARTIST_IMG_DIR / f"{safe_key}_{src}.jpg"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
         with urllib.request.urlopen(req, timeout=15) as resp:
             ct = resp.headers.get("Content-Type", "")
             data = resp.read()

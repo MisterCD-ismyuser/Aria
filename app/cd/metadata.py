@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from app import __version__
+from app import USER_AGENT
 from app.metadata import (
     _BACKOFF_SECONDS,
     _MAX_RETRIES,
@@ -155,7 +155,7 @@ def _fetch_release_tracks(mbid: str) -> dict:
         try:
             request = urllib.request.Request(
                 url,
-                headers={"User-Agent": f"Aria/{__version__}", "Connection": "close"},
+                headers={"User-Agent": USER_AGENT, "Connection": "close"},
             )
             with urllib.request.urlopen(request, timeout=15) as response:
                 data = json.loads(response.read().decode("utf-8"))
@@ -290,7 +290,7 @@ def lookup_disc_id(disc_id: str, track_count: int = 0) -> dict:
             request = urllib.request.Request(
                 url,
                 headers={
-                    "User-Agent": f"Aria/{__version__}",
+                    "User-Agent": USER_AGENT,
                     "Connection": "close",
                 },
             )

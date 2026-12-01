@@ -11,6 +11,7 @@ from pathlib import Path
 from app.library import _connect, AUDIO_EXTENSIONS
 from app.cue_parser import parse_cue_file, find_cue_for_file
 from app._binaries import resolve_bin
+from app import USER_AGENT
 
 FFMPEG = resolve_bin("ffmpeg", "FFMPEG_BIN")
 FFPROBE = resolve_bin("ffprobe", "FFPROBE_BIN")
@@ -682,7 +683,7 @@ def fetch_cover_art_online(book_id: int) -> str:
         try:
             dest = book_dir / "cover.jpg"
             req = urllib.request.Request(url, headers={
-                "User-Agent": "Aria/2.1",
+                "User-Agent": USER_AGENT,
                 "Connection": "close"
             })
             with urllib.request.urlopen(req, timeout=15) as resp:
@@ -737,7 +738,7 @@ def download_cover_from_url(book_id: int, url: str) -> str:
     try:
         dest = book_dir / "cover.jpg"
         req = urllib.request.Request(url, headers={
-            "User-Agent": "Aria/2.1",
+            "User-Agent": USER_AGENT,
             "Connection": "close"
         })
         with urllib.request.urlopen(req, timeout=15) as resp:
@@ -926,7 +927,7 @@ def clear_bookmarks(audiobook_id: int, file_index: int) -> None:
         try:
             dest = book_dir / "cover.jpg"
             req = urllib.request.Request(url, headers={
-                "User-Agent": "Aria/2.1",
+                "User-Agent": USER_AGENT,
                 "Connection": "close"
             })
             with urllib.request.urlopen(req, timeout=15) as resp:

@@ -27,6 +27,7 @@ from app.gpu_detect import (
     detect_gpu, get_torch_install_args, runtime_variant,
 )
 from app._binaries import resolve_auto_time_python, ensure_auto_time_venv, auto_time_env
+from app import USER_AGENT
 from app.library import (
     init_db, get_library_json, get_song, get_song_by_path,
     search_songs, insert_song, update_song, delete_song,
@@ -3142,7 +3143,7 @@ class WebBridge(QObject):
                 if not _safe_cover_url(source):
                     return ""
                 req = urllib.request.Request(
-                    source, headers={"User-Agent": "Aria/2.1", "Connection": "close"}
+                    source, headers={"User-Agent": USER_AGENT, "Connection": "close"}
                 )
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     content_type = str(resp.headers.get("Content-Type", "")).lower()
@@ -5837,7 +5838,7 @@ class WebBridge(QObject):
                 "?action=opensearch&search=" + urllib.parse.quote(query)
                 + "&limit=5&format=json"
             )
-            req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1"})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 return resp.read().decode("utf-8")
         except Exception as e:
@@ -5855,7 +5856,7 @@ class WebBridge(QObject):
                 "?action=query&titles=" + urllib.parse.quote(title)
                 + "&prop=extracts&exintro=true&explaintext=true&format=json"
             )
-            req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1"})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 pages = data.get("query", {}).get("pages", {})
@@ -6046,7 +6047,7 @@ class WebBridge(QObject):
 
         def _fetch():
             params = urllib.parse.urlencode({"q": query})
-            headers = {"User-Agent": "Aria/2.1"}
+            headers = {"User-Agent": USER_AGENT}
 
             def _get(u):
                 req = urllib.request.Request(u, headers=headers)
@@ -6082,7 +6083,7 @@ class WebBridge(QObject):
         def _fetch():
             try:
                 url = f"https://lrclib.net/api/get/{rid}"
-                req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1"})
+                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     result = resp.read().decode("utf-8")
             except Exception as e:
@@ -7135,7 +7136,7 @@ class WebBridge(QObject):
             ext = Path(url).suffix or ".jpg"
             dest = cache_dir / f"{hashlib.md5(url.encode('utf-8')).hexdigest()}{ext}"
             if not dest.is_file():
-                req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     raw = resp.read()
                 if not _is_image_bytes(raw):
@@ -7164,7 +7165,7 @@ class WebBridge(QObject):
             import urllib.request
             req = urllib.request.Request(
                 "https://de1.api.radio-browser.info/json/stats",
-                headers={"User-Agent": "Aria/2.1", "Connection": "close"},
+                headers={"User-Agent": USER_AGENT, "Connection": "close"},
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 return "1" if 200 <= resp.status < 300 else "0"
@@ -7194,7 +7195,7 @@ class WebBridge(QObject):
             start = time.time()
             print(f"[Radio] Starting station fetch (limit={limit})...")
             try:
-                req = urllib.request.Request(_build_url(), headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+                req = urllib.request.Request(_build_url(), headers={"User-Agent": USER_AGENT, "Connection": "close"})
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     result = resp.read().decode("utf-8")
             except Exception:
@@ -7419,7 +7420,7 @@ class WebBridge(QObject):
             params = f"limit={batch}&offset={offset}&order=clickcount&reverse=true&hidebroken=true"
             url = f"{base}/stations?{params}"
             try:
-                req = _ur.Request(url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+                req = _ur.Request(url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
                 with _ur.urlopen(req, timeout=20) as resp:
                     data = resp.read().decode("utf-8")
                 arr = _json.loads(data) if data and data.strip() else []
@@ -7547,7 +7548,7 @@ class WebBridge(QObject):
                 url = f"{base}/stations/bytagexact/{tag_enc}?{params}"
             else:
                 url = f"{base}/stations?{params}"
-            req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
             with urllib.request.urlopen(req, timeout=15) as resp:
                 return resp.read().decode("utf-8")
         except Exception as e:
@@ -7582,7 +7583,7 @@ class WebBridge(QObject):
         import urllib.request
         try:
             url = "https://de1.api.radio-browser.info/json/tags"
-            req = urllib.request.Request(url, headers={"User-Agent": "Aria/2.1", "Connection": "close"})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Connection": "close"})
             with urllib.request.urlopen(req, timeout=15) as resp:
                 return resp.read().decode("utf-8")
         except Exception as e:

@@ -32,6 +32,7 @@ import urllib.request
 from pathlib import Path
 
 from app._binaries import auto_time_site_packages, auto_time_venv_dir
+from app import __version__
 
 # Public model repo that hosts the frozen runtimes + manifest.json.
 HF_REPO = os.environ.get("ARIA_AT_REPO", "MisterCD/aria-at-runtime")
@@ -44,7 +45,7 @@ MANIFEST_URL = f"{_HF_BASE}/manifest.json"
 # Written after a successful install + self-test.
 MARKER_NAME = ".aria-at-installed.json"
 
-_USER_AGENT = "Aria-AutoTime/1.0"
+_USER_AGENT = f"Aria-AutoTime/{__version__}"
 _CHUNK = 1 << 20  # 1 MiB
 
 # Actual compressed artifact sizes in bytes (mirrored from manifest.json r1).

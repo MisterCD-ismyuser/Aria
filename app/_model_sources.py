@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 
 from app.paths import CACHE_DIR
+from app import USER_AGENT
 _CACHE_BASE = CACHE_DIR / "models"
 
 # Frozen copies (Option A): each upstream HF model repo is mirrored under this
@@ -63,7 +64,7 @@ def _dir_has_files(p: Path) -> bool:
 
 def _fetch(url: str, dest: Path, progress_cb=None) -> None:
     req = urllib.request.Request(
-        url, headers={"User-Agent": "Aria/2.1", "Connection": "close"}
+        url, headers={"User-Agent": USER_AGENT, "Connection": "close"}
     )
     with urllib.request.urlopen(req, timeout=30) as resp, open(dest, "wb") as out:
         total = resp.headers.get("Content-Length")
