@@ -463,7 +463,6 @@ class _AriaWebView(QWebEngineView):
     def dropEvent(self, event):
         try:
             paths = []
-            logger.info("[DBG Drop] _AriaWebView.dropEvent")
             mime = event.mimeData()
             if mime is not None and mime.hasUrls():
                 for url in mime.urls():
@@ -519,13 +518,8 @@ class _WebDropFilter(QObject):
                 except Exception:
                     pass
             urls = list(mime.urls())
-            logger.info(
-                "[DBG Drop] type=%s target=%s urls=%s",
-                int(etype), obj.__class__.__name__, [u.toString() for u in urls],
-            )
             if etype == QEvent.Type.Drop:
                 paths = [u.toLocalFile() for u in urls if u.isLocalFile()]
-                logger.info("[DBG Drop] local paths=%s", paths)
                 if paths:
                     self._window.bridge.queue_native_drops(paths)
                     js = (
@@ -538,7 +532,7 @@ class _WebDropFilter(QObject):
                         lambda: view.page().runJavaScript(js),
                     )
         except Exception as e:
-            logger.info("[DBG Drop] event filter failed: %s", e)
+            logger.debug("[drop] event filter failed: %s", e)
         return False
 
 

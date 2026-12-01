@@ -168,10 +168,6 @@ function setupDropSupport(): void {
     if (!section.contains(event.relatedTarget as Node)) clear();
   });
   section.addEventListener("drop", (event) => {
-    console.log("[aria-player][metadata-drop] drop", {
-      types: Array.from(event.dataTransfer?.types || []),
-      files: Array.from(event.dataTransfer?.files || []).map((f) => (f as any).path || f.name),
-    });
     const transfer = event.dataTransfer;
     if (transfer && (transfer.files.length > 0 || transfer.types.length > 0)) {
       // Metadata owns file drops while this page is open; never let them fall
@@ -185,42 +181,26 @@ function setupDropSupport(): void {
     // absolute paths directly. This only covers plain browser drags.
     const isAudioPath = (path: string) => path.startsWith("/") && AUDIO_DROP_EXTS.has(pathExt(path));
     const audioPaths = paths.filter(isAudioPath);
-    console.log("[aria-player][metadata-drop] browser audio", audioPaths);
     if (!audioPaths.length) return;
-    try {
-      const task = addExternalSongs(audioPaths);
-      task.catch((err) => console.log("[aria-player][metadata-drop] add failed", String(err)));
-    } catch (err) {
-      console.log("[aria-player][metadata-drop] add threw", String(err));
-    }
+    addExternalSongs(audioPaths).catch((err) => console.error("[metadata-drop] add failed", err));
   });
 
   (window as any).__ariaNativeDrop = async (incoming?: string[]) => {
     const nativePaths = Array.isArray(incoming) && incoming.length
       ? incoming
       : await takeNativeDropPaths();
-    console.log("[aria-player][metadata-drop] native", window.location.hash, nativePaths);
     if (!window.location.hash.startsWith("#/metadata")) return;
     const audioPaths = nativePaths.filter((path) => AUDIO_DROP_EXTS.has(pathExt(path)));
     if (audioPaths.length) {
-      console.log("[aria-player][metadata-drop] native audio", audioPaths);
-      try {
-        addExternalSongs(audioPaths).catch((err) => console.log("[aria-player][metadata-drop] add failed", String(err)));
-      } catch (err) {
-        console.log("[aria-player][metadata-drop] add threw", String(err));
-      }
+      addExternalSongs(audioPaths).catch((err) => console.error("[metadata-drop] add failed", err));
       return;
     }
     const imagePath = nativePaths.find(isImagePath);
     if (imagePath) (window as any).__ariaApplyCoverSource?.(imagePath);
-    if (!audioPaths.length && !imagePath) {
-      console.log("[aria-player][metadata-drop] native ignored", nativePaths);
-    }
   };
 }
 
 async function addExternalSongs(paths: string[]): Promise<void> {
-  console.log("[aria-player][metadata-drop] addExternalSongs", paths);
   const fresh = paths.filter((path) => !_externalLoading.has(path));
   if (!fresh.length) return;
   fresh.forEach((path) => _externalLoading.add(path));

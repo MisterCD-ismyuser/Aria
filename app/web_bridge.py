@@ -3086,7 +3086,6 @@ class WebBridge(QObject):
         """Store local file paths captured from a native Qt drop event."""
         try:
             self._pending_native_drops = [str(p) for p in (paths or []) if p]
-            print(f"[DBG Drop] queued native drops: {self._pending_native_drops}", flush=True)
         except Exception:
             self._pending_native_drops = []
 
@@ -3095,7 +3094,6 @@ class WebBridge(QObject):
         """Return and clear paths captured from the native drop event."""
         paths = self._pending_native_drops
         self._pending_native_drops = []
-        print(f"[DBG Drop] take native drops: {paths}", flush=True)
         return json.dumps(paths)
 
     @pyqtSlot(str, result=str)
