@@ -42,9 +42,18 @@ echo "== Aria smoke test (appdir=$APPDIR) =="
 # Build machines (CI containers) often have no display server. Without a
 # platform plugin Qt aborts before WebEngine can be tested, so use the
 # offscreen plugin when headless. An explicit QT_QPA_PLATFORM still wins.
+PROBE_GL_MODE=hardware
 if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${QT_QPA_PLATFORM:-}" ]; then
     export QT_QPA_PLATFORM=offscreen
-    echo "  headless: using Qt offscreen platform for the probe"
+    PROBE_GL_MODE=software
+    echo "  headless: using Qt offscreen platform and software GL for the probe"
+fi
+
+# Chromium refuses to start as root without --no-sandbox. CI containers run as
+# root; normal desktop users do not, so this only affects build-time probes.
+if [ "$(id -u)" = "0" ] && [[ " ${QTWEBENGINE_CHROMIUM_FLAGS:-} " != *" --no-sandbox "* ]]; then
+    export QTWEBENGINE_CHROMIUM_FLAGS="${QTWEBENGINE_CHROMIUM_FLAGS:-} --no-sandbox"
+    echo "  running as root: adding --no-sandbox to the WebEngine probe"
 fi
 
 # 1) Bundled binaries resolve their own dependencies with an EMPTY
@@ -100,19 +109,19 @@ done
 # 3) Optional: real Qt WebEngine probe through the frozen app, using the
 #    runtime the AppImage ships with.
 if [ -n "$PROBE_RT" ] && [ -d "$PROBE_RT/PyQt6" ]; then
-    echo "  probing Qt WebEngine (hardware mode) via $PROBE_RT..."
+    echo "  probing Qt WebEngine ($PROBE_GL_MODE mode) via $PROBE_RT..."
     TO=( )
     command -v timeout >/dev/null 2>&1 && TO=(timeout 90)
-    out="$(LD_LIBRARY_PATH="$APP_LIB" ARIA_QT_RUNTIME="$PROBE_RT" ARIA_GL_MODE=hardware \
+    out="$(LD_LIBRARY_PATH="$APP_LIB" ARIA_QT_RUNTIME="$PROBE_RT" ARIA_GL_MODE="$PROBE_GL_MODE" \
             "${TO[@]}" "$BIN/Aria-core" --check-qt 2>&1)"
     rc=$?
     if [ "$rc" = "0" ]; then
         case "$out" in
-            *ARIA_WEBGL=1*) echo "  ok   hardware probe rc=0 ARIA_WEBGL=1" ;;
-            *)              echo "  ok   hardware probe rc=0 (WebGL unavailable)" ;;
+            *ARIA_WEBGL=1*) echo "  ok   $PROBE_GL_MODE probe rc=0 ARIA_WEBGL=1" ;;
+            *)              echo "  ok   $PROBE_GL_MODE probe rc=0 (WebGL unavailable)" ;;
         esac
     else
-        echo "  FAIL hardware probe rc=$rc (abort/crash?)"
+        echo "  FAIL $PROBE_GL_MODE probe rc=$rc (abort/crash?)"
         printf '%s\n' "$out" | tail -5 | sed 's/^/      /'
         fail=1
     fi
