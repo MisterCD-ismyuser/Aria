@@ -10,10 +10,14 @@ let _running = false;
 let _conflictOpen = false;
 let _logLatest = "";
 
-const FORMATS: Array<[string, string]> = [
-  ["mp3", "MP3"], ["aac", "AAC (.m4a)"], ["opus", "Opus"],
-  ["vorbis", "Vorbis (.ogg)"], ["flac", "FLAC"], ["alac", "ALAC (.m4a)"],
-  ["wav", "WAV"], ["aiff", "AIFF"],
+const FORMATS: Array<[string, Array<[string, string]>]> = [
+  ["Lossy", [
+    ["mp3", "MP3"], ["aac", "AAC (.m4a)"], ["opus", "Opus"],
+    ["vorbis", "Vorbis (.ogg)"],
+  ]],
+  ["Lossless", [
+    ["flac", "FLAC"], ["alac", "ALAC (.m4a)"], ["wav", "WAV"], ["aiff", "AIFF"],
+  ]],
 ];
 
 const QUALITY: Record<string, Array<[string, string]>> = {
@@ -359,8 +363,9 @@ export function mountConvert(): void {
     bridge.resolveConvertConflicts(JSON.stringify(actions));
   });
 
-  formatSelect.innerHTML = FORMATS.map(([value, label]) =>
-    `<option value="${esc(value)}">${esc(label)}</option>`).join("");
+  formatSelect.innerHTML = FORMATS.map(([group, items]) =>
+    `<optgroup label="${esc(group)}">${items.map(([value, label]) =>
+      `<option value="${esc(value)}">${esc(label)}</option>`).join("")}</optgroup>`).join("");
   formatSelect.value = String(config.get("convert_format", "mp3") || "mp3");
   layoutSelect.value = String(config.get("convert_layout", "preserve") || "preserve");
   duplicateSelect.value = String(config.get("convert_duplicates", "ask") || "ask");
