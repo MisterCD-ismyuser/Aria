@@ -6,6 +6,7 @@
 import * as bridge from '../../bridge.js';
 import { escHtml, formatDuration, localUrl, localUrlVersioned } from './shared.js';
 import { showContextMenu } from './context-menu.js';
+import { openPlaylistColorModal, randomPlaylistColor } from './playlist-color.ts';
 import { playNow, playNext, addToQueueAction } from '../../src/player/queue-actions.ts';
 import {
     buildSongRow,
@@ -14,8 +15,6 @@ import {
     setCurrentAlbumSongs,
     type SongRowCallbacks,
 } from './album-detail.ts';
-
-const PALETTE = ['#e5484d', '#ffb224', '#46a758', '#30a46c', '#0091ff', '#6e56cf', '#ab4aba', '#ff6d3d', '#0d8a8a', '#e93d82'];
 
 let _playlists: any[] = [];
 let _currentPlaylistId: number | null = null;
@@ -28,10 +27,6 @@ function showToast(msg: string): void {
     el.className = 'aria-toast';
     document.body.appendChild(el);
     setTimeout(() => el.remove(), 2500);
-}
-
-function randomColor(): string {
-    return PALETTE[Math.floor(Math.random() * PALETTE.length)];
 }
 
 function parseJson(raw: any, fallback: any): any {
@@ -150,6 +145,7 @@ function buildPlaylistCard(p: any): HTMLElement {
             { label: 'Play', icon: 'fas fa-play', action: () => { playPlaylist(p.id); } },
             { separator: true },
             { label: 'Rename', icon: 'fas fa-pen', action: () => beginRenameCard(card, p.id) },
+            { label: 'Change Color', icon: 'fas fa-palette', action: () => openPlaylistColorModal(p.id, p.color || '') },
             { label: 'Delete', icon: 'fas fa-trash', action: () => confirmDeleteCard(card, p.id) },
         ], e.clientX, e.clientY);
     });
@@ -181,7 +177,7 @@ function beginCreatePlaylist(grid: HTMLElement, newCard: HTMLElement): void {
     const doCreate = async () => {
         const name = input.value.trim();
         if (!name) return;
-        try { await bridge.createPlaylist(name, randomColor()); } catch (_) {}
+        try { await bridge.createPlaylist(name, randomPlaylistColor()); } catch (_) {}
         document.dispatchEvent(new Event('playlists-changed'));
     };
     btn.addEventListener('click', doCreate);
@@ -485,7 +481,7 @@ export function openAddToPlaylistModal(song: any): void {
         const name = input.value.trim();
         if (!name) return;
         let newId = 0;
-        try { newId = await bridge.createPlaylist(name, randomColor()); } catch (_) { newId = 0; }
+        try { newId = await bridge.createPlaylist(name, randomPlaylistColor()); } catch (_) { newId = 0; }
         if (!newId) { showToast('Could not create playlist'); return; }
         let added = false;
         try {

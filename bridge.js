@@ -1154,6 +1154,11 @@ export function renamePlaylist(id, name) {
     window.bridge.rename_playlist(id, name);
 }
 
+export function setPlaylistColor(id, color) {
+    if (!isReady()) return;
+    return window.bridge.set_playlist_color(id, color);
+}
+
 export function deletePlaylist(id) {
     if (!isReady()) return;
     window.bridge.delete_playlist(id);

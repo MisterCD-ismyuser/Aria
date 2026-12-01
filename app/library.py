@@ -1581,6 +1581,18 @@ def get_playlists() -> list[dict]:
         conn.close()
 
 
+def set_playlist_color(playlist_id: int, color: str) -> None:
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE playlists SET color = ?, updated_at = datetime('now') WHERE id = ?",
+            (color or "", playlist_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def rename_playlist(playlist_id: int, name: str) -> None:
     conn = _connect()
     try:

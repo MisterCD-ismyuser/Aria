@@ -39,6 +39,7 @@ from app.library import (
     get_artist_mbid, store_artist_mbid, get_top_songs_by_artist,
     get_lyrics, update_lyrics, scan_local_lyrics, export_cached_lyrics, count_unexported_lyrics,
     create_playlist, get_playlists, rename_playlist, delete_playlist, reorder_playlists,
+    set_playlist_color,
     get_playlist_songs, add_song_to_playlist, remove_song_from_playlist,
     reorder_playlist, set_playlist_cover, save_playlist_cover,
 )
@@ -3924,6 +3925,13 @@ class WebBridge(QObject):
             rename_playlist(playlist_id, name)
         except Exception as e:
             print(f"[Library] rename_playlist failed: {e}")
+
+    @pyqtSlot(int, str)
+    def set_playlist_color(self, playlist_id, color):
+        try:
+            set_playlist_color(playlist_id, color)
+        except Exception as e:
+            print(f"[Library] set_playlist_color failed: {e}")
 
     @pyqtSlot(int)
     def delete_playlist(self, playlist_id):
