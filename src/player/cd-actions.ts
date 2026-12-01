@@ -167,6 +167,58 @@ export async function playCdFileOnly(file: any, mountPoint = ""): Promise<void> 
   await playCdFiles(queue, index);
 }
 
+function cdTrackKey(track: any): string {
+  return `${Number(track?.number) || 0}:${Number(track?.start_lba) || 0}`;
+}
+
+/** Append tracks from the disc table to the CD play queue without starting
+ *  playback. Used by drag-and-drop into the CD queue or library queue. */
+export function addCdTracksToQueue(tracks: any[]): void {
+  const incoming = (tracks || []).filter((track) => track && Number(track.number) > 0);
+  if (!incoming.length) return;
+  const state = getCdState();
+  const wasActive = state.trackQueueActive;
+  clearCdFileQueue();
+  const queue = wasActive ? [...state.trackQueue] : [];
+  const seen = new Set(queue.map(cdTrackKey));
+  let added = false;
+  for (const track of incoming) {
+    const key = cdTrackKey(track);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    queue.push(track);
+    added = true;
+  }
+  if (!added) return;
+  setCdTrackQueue(queue);
+  if (wasActive && state.playerActive && bridge.isReady()) {
+    bridge.reorderCdTracks(JSON.stringify(queue), state.currentIndex);
+  }
+}
+
+/** Append files from a mounted data disc to the CD play queue without
+ *  starting playback. */
+export function addCdFilesToQueue(files: any[]): void {
+  const state = getCdState();
+  const wasActive = state.fileQueueActive;
+  clearCdTrackQueue();
+  const queue = wasActive ? [...state.fileQueue] : [];
+  const seen = new Set(queue.map((file) => file.file_path));
+  let added = false;
+  for (const file of files || []) {
+    const entry = cdFileTrack(queue.length, file);
+    if (!entry.file_path || seen.has(entry.file_path)) continue;
+    seen.add(entry.file_path);
+    queue.push(entry);
+    added = true;
+  }
+  if (!added) return;
+  setCdFileQueue(queue);
+  if (wasActive && state.playerActive && bridge.isReady()) {
+    bridge.reorderCdFiles(JSON.stringify(queue), state.currentIndex);
+  }
+}
+
 /** Drag-reorder the mounted-file queue and keep Python's playback order in
  *  sync so Next/Prev follow the new arrangement. */
 export function reorderCdFileQueue(fromIndex: number, toIndex: number): void {

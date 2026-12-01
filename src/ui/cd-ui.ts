@@ -330,7 +330,7 @@ function playDataFiles(files: any[], startIndex = 0): void {
 
 function renderDataTrackTable(files: any[]): string {
   const rows = files.map((file, index) => `
-    <tr data-cd-data-index="${index}" title="Double-click to play ${esc(file.title || file.name || "")}">
+    <tr data-cd-data-index="${index}" draggable="true" title="Double-click to play ${esc(file.title || file.name || "")}">
       <td class="cd-track-number">${index + 1}</td>
       <td class="cd-track-title">${esc(file.title || file.name || "")}</td>
       <td class="cd-track-artist-cell">${esc(file.artist || "")}</td>
@@ -355,7 +355,7 @@ function renderTrackTable(drive: CdDrive, meta: CdMetadata | null): string {
     const title = trackMeta?.title || t.title || `Track ${t.number}`;
     const artist = trackMeta?.artist || meta?.artist || "";
     return `
-    <tr data-cd-track-index="${index}" title="Double-click to play track ${t.number}">
+    <tr data-cd-track-index="${index}" draggable="true" title="Double-click to play track ${t.number}">
       <td class="cd-track-number">${t.number}</td>
       <td class="cd-track-title">${esc(title)}</td>
       <td class="cd-track-artist-cell">${esc(artist)}</td>
@@ -806,6 +806,46 @@ function onDoubleClick(event: Event): void {
   }
 }
 
+function onTableDragStart(event: DragEvent): void {
+  const target = event.target as HTMLElement;
+  const dataRow = target.closest<HTMLElement>("[data-cd-data-index]");
+  const trackRow = target.closest<HTMLElement>("[data-cd-track-index]");
+  let kind: "data" | "audio";
+  let source: any[];
+  let index: number;
+  if (dataRow?.dataset.cdDataIndex != null) {
+    kind = "data";
+    source = _dataScan?.files || [];
+    index = Number(dataRow.dataset.cdDataIndex);
+  } else if (trackRow?.dataset.cdTrackIndex != null) {
+    kind = "audio";
+    source = getCdState().activeDrive?.tracks || [];
+    index = Number(trackRow.dataset.cdTrackIndex);
+  } else {
+    return;
+  }
+  if (!Array.isArray(source) || !source[index]) return;
+  const useSelection = _selectionKind === kind && _selectedRows.has(index);
+  const indices = useSelection
+    ? Array.from(_selectedRows).filter((i) => i >= 0 && i < source.length).sort((a, b) => a - b)
+    : [index];
+  const items = indices.map((i) => source[i]).filter(Boolean);
+  if (!items.length) return;
+  (window as any).__ariaCdDrag = { kind, items };
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.setData(
+      kind === "data" ? "application/x-aria-cd-files" : "application/x-aria-cd-tracks",
+      JSON.stringify(items),
+    );
+    event.dataTransfer.setData("text/plain", "aria-cd-queue");
+  }
+}
+
+function onTableDragEnd(): void {
+  (window as any).__ariaCdDrag = null;
+}
+
 function onClick(event: Event): void {
   const target = event.target as HTMLElement;
   const burnTab = target.closest<HTMLElement>("[data-cd-burn-tab]");
@@ -899,6 +939,8 @@ export function mountDiscs(): void {
   section.innerHTML = TEMPLATE;
   section.addEventListener("click", onClick);
   section.addEventListener("dblclick", onDoubleClick);
+  section.addEventListener("dragstart", onTableDragStart);
+  section.addEventListener("dragend", onTableDragEnd);
   section.addEventListener("change", onChange as EventListener);
   hookDataScan();
   _unsub = subscribeCd(onStateChange);

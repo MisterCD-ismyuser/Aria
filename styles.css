@@ -1704,6 +1704,14 @@ body:not(.theme-ready) {
     box-shadow: inset 2px 0 0 var(--accent);
 }
 
+.cd-track-table tbody tr[draggable="true"] {
+    cursor: grab;
+}
+
+.cd-track-table tbody tr[draggable="true"]:active {
+    cursor: grabbing;
+}
+
 .cd-track-number {
     width: 43px;
     color: var(--text-muted);
@@ -7630,6 +7638,11 @@ input[type=number] {
     overflow-x: hidden;
     padding: 0;
     gap: 0;
+}
+
+.cd-player-panel.cd-queue-drop {
+    outline: 2px dashed var(--accent);
+    outline-offset: -4px;
 }
 
 .cdp-library-card {

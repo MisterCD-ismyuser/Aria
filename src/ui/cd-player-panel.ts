@@ -11,7 +11,7 @@ import {
   type CdMetadata,
   type CdState,
 } from "../player/cd-store.js";
-import { playCdFile, playCdQueueIndex, reorderCdFileQueue, reorderCdTrackQueue, watchCdBridge } from "../player/cd-actions.js";
+import { addCdFilesToQueue, addCdTracksToQueue, playCdFile, playCdQueueIndex, reorderCdFileQueue, reorderCdTrackQueue, watchCdBridge } from "../player/cd-actions.js";
 import { applyScrollbar } from "./scrollbar.js";
 import { fmt } from "../player/controls/shared-bar.js";
 import { isLyricsVisible, setLyricsVisible } from "./lyrics-overlay.ts";
@@ -191,7 +191,7 @@ function showPanel(show: boolean): void {
 function render(state: CdState): void {
   const panel = document.getElementById("cd-player-panel");
   if (!panel) return;
-  showPanel(state.playerActive);
+  showPanel(state.playerActive || state.fileQueueActive || state.trackQueueActive);
 
   const drive = state.activeDrive;
   const meta = currentMeta(state);
@@ -241,6 +241,19 @@ function bind(panel: HTMLElement): void {
   const clearDrag = () => {
     document.querySelectorAll<HTMLElement>(".cdp-queue-card.drag-over, .cdp-queue-card.lmp-dragging")
       .forEach((el) => el.classList.remove("drag-over", "lmp-dragging"));
+    panel.classList.remove("cd-queue-drop");
+  };
+
+  const externalDrag = (): { kind: string; items: any[] } | null => {
+    const payload = (window as any).__ariaCdDrag;
+    if (!payload || !Array.isArray(payload.items) || !payload.items.length) return null;
+    return payload;
+  };
+
+  const dropExternal = (payload: { kind: string; items: any[] }): void => {
+    (window as any).__ariaCdDrag = null;
+    if (payload.kind === "data") addCdFilesToQueue(payload.items);
+    else addCdTracksToQueue(payload.items);
   };
 
   panel.addEventListener("click", (event) => {
@@ -274,7 +287,19 @@ function bind(panel: HTMLElement): void {
     }
   });
 
+  panel.addEventListener("dragenter", (event) => {
+    if (!externalDrag()) return;
+    event.preventDefault();
+    panel.classList.add("cd-queue-drop");
+  });
+
   panel.addEventListener("dragover", (event) => {
+    if (externalDrag()) {
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      panel.classList.add("cd-queue-drop");
+      return;
+    }
     if (_dragFrom < 0) return;
     const state = getCdState();
     if (!state.fileQueueActive && !state.trackQueueActive) return;
@@ -289,7 +314,20 @@ function bind(panel: HTMLElement): void {
     _dragTo = Number(row.dataset.cdpTrack);
   });
 
+  panel.addEventListener("dragleave", (event) => {
+    if (!panel.contains(event.relatedTarget as Node)) {
+      panel.classList.remove("cd-queue-drop");
+    }
+  });
+
   panel.addEventListener("drop", (event) => {
+    const external = externalDrag();
+    if (external) {
+      event.preventDefault();
+      clearDrag();
+      dropExternal(external);
+      return;
+    }
     if (_dragFrom < 0) return;
     event.preventDefault();
     const from = _dragFrom;

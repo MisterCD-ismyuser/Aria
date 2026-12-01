@@ -111,6 +111,20 @@ export function mountLibraryMini(): void {
     e.preventDefault();
     _dragDropped = true;
     host.classList.remove('drag-over-container');
+    document.querySelectorAll('.lmp-queue-card.drag-over').forEach(el => el.classList.remove('drag-over'));
+
+    const cdDrag = (window as any).__ariaCdDrag as { kind?: string; items?: any[] } | null;
+    if (cdDrag) {
+      (window as any).__ariaCdDrag = null;
+      try {
+        const cd = await import('../cd-actions.ts');
+        if (cdDrag.kind === 'data') cd.addCdFilesToQueue(cdDrag.items || []);
+        else cd.addCdTracksToQueue(cdDrag.items || []);
+      } catch (_) {}
+      _dragTo = -1;
+      return;
+    }
+
     const raw = (window as any).__lastDragData as string | undefined;
     (window as any).__lastDragData = undefined;  // clear so stale data doesn't reappear
     const insertAtEnd = config.get('drag_insert_mode', 'pointer') === 'end';
