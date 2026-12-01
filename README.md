@@ -25,7 +25,7 @@ Aria also handles the physical side of a music library: play and rip CDs, burn a
 - Sort, search, and filter tracks and favorites, and choose which columns to show
 - Home page with a rotating banner, listening stats, recently played, most played, and genre "moods"
 - Artist and album pages with photos, bios, and clickable genre tags
-- Playlists: create, reorder, and add tracks from anywhere in the app
+- Playlists: create, reorder, add tracks from anywhere in the app, and give each card a custom color
 
 <p align="center">
   <img src="screenshots/Aria-home.png" alt="Aria home page" width="100%">
@@ -62,6 +62,7 @@ Aria also handles the physical side of a music library: play and rip CDs, burn a
 - Detects BPM and musical key
 - Artist photos and bios
 - Single-song and album-wide metadata editing
+- Drag audio files straight into the editor to edit tags without importing them, and drop an image onto the cover to set artwork
 
 <p align="center">
   <img src="screenshots/Aria-metadata-editor.png" alt="Metadata editor" width="100%">
@@ -142,11 +143,19 @@ Everything Auto-Time needs installs automatically on first use, so there is noth
 
 ## Installation
 
+Aria’s AppImage requires a 64-bit Linux system with **glibc 2.39 or newer** — for example Ubuntu 24.04+, Linux Mint 22+, Debian 13+, or Fedora 40+. It does not run on Ubuntu 22.04 or older.
+
 Download the latest AppImage and run it:
 
 ```bash
 chmod +x Aria-x86_64.AppImage
 ./Aria-x86_64.AppImage
+```
+
+If your system does not have FUSE 2 available, either install your distribution’s FUSE 2 package (for example `sudo apt install libfuse2t64` on Ubuntu 24.04) or run:
+
+```bash
+./Aria-x86_64.AppImage --appimage-extract-and-run
 ```
 
 The AppImage is self-contained: it bundles the app **and** its interface engine (Qt WebEngine), so it runs offline with no first-run download. One larger component installs automatically when needed:
