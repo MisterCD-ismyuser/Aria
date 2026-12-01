@@ -11,7 +11,7 @@ import { renderAlbumDetail, SongRowCallbacks, buildContextMenuItems } from './al
 import { showContextMenu } from './context-menu.js';
 import { sendToBurnQueue } from './burn-queue.ts';
 import { VirtualGrid } from './virtual-grid.ts';
-import { escHtml, localUrl } from './shared.js';
+import { escHtml, localUrlVersioned } from './shared.js';
 import {
     playNow,
     playNext,
@@ -281,7 +281,7 @@ function buildAlbumCard(album: any, match?: any[]): HTMLElement {
     const isCompact = !match && _viewMode === 'compact';
     const showHover = config.get('hover_controls_cards', false);
     const coverSrc = album.cover_art_path && album.cover_art_path !== 'not-found'
-        ? localUrl(album.cover_art_path)
+        ? localUrlVersioned(album.cover_art_path, album.cover_art_version)
         : '';
     const yearStr = album.year ? String(album.year) : '';
     const songCount = album.song_count || 0;
@@ -304,7 +304,7 @@ function buildAlbumCard(album: any, match?: any[]): HTMLElement {
     if (isCompact) {
         card.innerHTML = `
             <div class="compact-cover" style="position:relative;">
-                ${coverSrc ? `<img src="${coverSrc}" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="album-icon" style="display:none; color:var(--text-muted);"></i>` : '<i class="album-icon" style="color:var(--text-muted);"></i>'}
+                ${coverSrc ? `<img src="${coverSrc}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="album-icon" style="display:none; color:var(--text-muted);"></i>` : '<i class="album-icon" style="color:var(--text-muted);"></i>'}
                 ${overlayHtml}
             </div>
             <div class="compact-info-stack">
@@ -315,7 +315,7 @@ function buildAlbumCard(album: any, match?: any[]): HTMLElement {
     } else {
         card.innerHTML = `
             <div class="album-card-cover" style="position:relative;">
-                ${coverSrc ? `<img src="${coverSrc}" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="album-icon" style="display:none; color:var(--text-muted);"></i>` : '<i class="album-icon" style="color:var(--text-muted);"></i>'}
+                ${coverSrc ? `<img src="${coverSrc}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="album-icon" style="display:none; color:var(--text-muted);"></i>` : '<i class="album-icon" style="color:var(--text-muted);"></i>'}
                 ${overlayHtml}
             </div>
             <div class="album-card-info">

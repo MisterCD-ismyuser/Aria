@@ -50,7 +50,7 @@ from PyQt6.QtWidgets import (
     QApplication, QMainWindow,
 )
 from PyQt6.QtWebEngineWidgets import QWebEngineView
-from PyQt6.QtWebEngineCore import QWebEnginePage
+from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PyQt6.QtWebChannel import QWebChannel
 
 # Dump the crashing thread's Python traceback on SIGSEGV/SIGABRT (instead of
@@ -75,6 +75,7 @@ from app.audio_service import AudioService
 from app import playback_positions as positions_db
 from app import audiobook_progress
 from app._binaries import resolve_bin, clean_env, open_with_default_app
+from app.paths import CACHE_DIR, DATA_DIR
 
 FFMPEG = resolve_bin("ffmpeg", "FFMPEG_BIN")
 
@@ -106,6 +107,25 @@ def _find_free_port():
         return s.getsockname()[1]
 
 
+def _build_web_profile(parent):
+    """Persistent WebEngine profile with an explicit disk HTTP cache.
+
+    The default profile gave us no stable cache directory, so every launch
+    started cold and re-fetched all card artwork from /local. Keeping the
+    cache under our XDG cache dir makes cover loads fast across launches.
+    """
+    cache_dir = CACHE_DIR / "webengine"
+    storage_dir = DATA_DIR / "webengine"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    profile = QWebEngineProfile("Aria", parent)
+    profile.setCachePath(str(cache_dir))
+    profile.setPersistentStoragePath(str(storage_dir))
+    profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
+    profile.setHttpCacheMaximumSize(512 * 1024 * 1024)
+    return profile
+
+
 class _EditorHandler(SimpleHTTPRequestHandler):
     """HTTP handler that serves Fork/V11/ for / and filesystem for /local/*."""
 
@@ -130,13 +150,14 @@ class _EditorHandler(SimpleHTTPRequestHandler):
             from urllib.parse import unquote, urlparse
             parsed = urlparse(self.path)
             fs_path = "/" + unquote(parsed.path[len("/local/"):])
-            self._serve_file(fs_path)
+            self._serve_file(fs_path, parsed.query)
             return
         # Route /lib/<path> to the project root (static model files, fonts, etc.)
         if self.path.startswith("/lib/"):
-            from urllib.parse import unquote
-            fs_path = str(_PROJECT_DIR / unquote(self.path.lstrip("/")))
-            self._serve_file(fs_path)
+            from urllib.parse import unquote, urlparse
+            parsed = urlparse(self.path)
+            fs_path = str(_PROJECT_DIR / unquote(parsed.path.lstrip("/")))
+            self._serve_file(fs_path, parsed.query)
             return
         # Route /local-wav/<path> — transcodes any file to WAV via ffmpeg (fallback for files the browser can't decode)
         if self.path.startswith("/local-wav/"):
@@ -154,11 +175,12 @@ class _EditorHandler(SimpleHTTPRequestHandler):
         # Default: serve from HTML dir
         super().do_GET()
 
-    def _serve_file(self, fs_path):
+    def _serve_file(self, fs_path, query=""):
         """Serve a single file from the filesystem. Supports Range requests for audio seeking."""
         import os
         import mimetypes
         from email.utils import formatdate
+        from urllib.parse import parse_qs
         fs_path = os.path.normpath(fs_path)
         if not os.path.isfile(fs_path):
             self.send_error(404, "File not found")
@@ -171,6 +193,13 @@ class _EditorHandler(SimpleHTTPRequestHandler):
         file_size = os.path.getsize(fs_path)
         file_mtime = os.path.getmtime(fs_path)
         etag = '"' + str(int(file_mtime)) + '-' + str(file_size) + '"'
+        is_image = mime.startswith("image/")
+        versioned = bool(parse_qs(query or "").get("v"))
+        if is_image:
+            cache_control = ("public, max-age=31536000, immutable"
+                             if versioned else "no-cache")
+        else:
+            cache_control = "public, max-age=604800"
 
         if_match = self.headers.get('If-None-Match')
         if if_match and if_match == etag:
@@ -195,6 +224,8 @@ class _EditorHandler(SimpleHTTPRequestHandler):
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache_control)
+            self.send_header("Last-Modified", formatdate(file_mtime, usegmt=True))
             self.end_headers()
             with open(fs_path, "rb") as f:
                 f.seek(start)
@@ -217,7 +248,7 @@ class _EditorHandler(SimpleHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("ETag", etag)
-        self.send_header("Cache-Control", "public, max-age=604800")
+        self.send_header("Cache-Control", cache_control)
         self.send_header("Last-Modified", formatdate(file_mtime, usegmt=True))
         self.end_headers()
         with open(fs_path, "rb") as f:
@@ -382,8 +413,11 @@ class _EditorHandler(SimpleHTTPRequestHandler):
 class _LyricsEditorPage(QWebEnginePage):
     """Custom QWebEnginePage that intercepts file chooser to capture audio paths."""
 
-    def __init__(self, main_window, parent=None):
-        super().__init__(parent)
+    def __init__(self, main_window, profile=None, parent=None):
+        if profile is not None:
+            super().__init__(profile, parent)
+        else:
+            super().__init__(parent)
         self._main_window = main_window
 
     def chooseFiles(self, mode, old_files, accepted_mime_types):
@@ -403,7 +437,7 @@ class _LyricsEditorPage(QWebEnginePage):
 
     def createWindow(self, window_type):
         """Open external links (target='_blank') in the system browser."""
-        page = _LyricsEditorPage(self._main_window, self)
+        page = _LyricsEditorPage(self._main_window, self.profile(), self)
         page.urlChanged.connect(lambda url: self._open_in_browser(url))
         return page
 
@@ -437,11 +471,12 @@ class LyricsEditorWindow(QMainWindow):
         self.bridge.set_http_port(self._port)
 
         # ── Web Engine ──
+        self.web_profile = _build_web_profile(self)
         self.web_view = QWebEngineView()
         self.setCentralWidget(self.web_view)
 
         # ── Custom page (intercepts file chooser for audio paths) ──
-        self.custom_page = _LyricsEditorPage(self)
+        self.custom_page = _LyricsEditorPage(self, self.web_profile, self)
         self.web_view.setPage(self.custom_page)
 
         # ── QWebChannel ──

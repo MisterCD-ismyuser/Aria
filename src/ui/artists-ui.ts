@@ -4,7 +4,7 @@ import { showPlaylistSpinner } from '../../src/player/controls/library-mini.ts';
 import { showContextMenu } from './context-menu.js';
 import { sendToBurnQueue } from './burn-queue.ts';
 import { VirtualGrid } from './virtual-grid.ts';
-import { escHtml, formatDuration, localUrl } from './shared.js';
+import { escHtml, formatDuration, localUrl, localUrlVersioned } from './shared.js';
 import { searchWikipedia, loadWikipediaSummary } from './wikipedia.ts';
 import { renderAlbumDetail, buildSongRow as buildSharedSongRow, SongRowCallbacks, buildContextMenuItems, setCurrentAlbumSongs } from './album-detail.js';
 import {
@@ -303,7 +303,7 @@ function buildArtistCard(artist: any, match?: { albums: any[]; songs: any[] }): 
     card.className = isCompact ? 'compact-card' : 'artist-card';
 
     const imgSrc = artist.image_path
-        ? localUrl(artist.image_path)
+        ? localUrlVersioned(artist.image_path, artist.image_version)
         : '';
 
     const overlayHtml = showHover
@@ -313,7 +313,7 @@ function buildArtistCard(artist: any, match?: { albums: any[]; songs: any[] }): 
     if (isCompact) {
         card.innerHTML = `
             <div class="compact-cover" style="position:relative;">
-                ${imgSrc ? `<img src="${imgSrc}" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="fas fa-user" style="display:none; color:var(--text-muted); font-size: calc(16px + var(--font-offset));"></i>` : '<i class="fas fa-user" style="color:var(--text-muted); font-size: calc(16px + var(--font-offset));"></i>'}
+                ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="fas fa-user" style="display:none; color:var(--text-muted); font-size: calc(16px + var(--font-offset));"></i>` : '<i class="fas fa-user" style="color:var(--text-muted); font-size: calc(16px + var(--font-offset));"></i>'}
                 ${overlayHtml}
             </div>
             <div class="compact-info-stack">
@@ -324,7 +324,7 @@ function buildArtistCard(artist: any, match?: { albums: any[]; songs: any[] }): 
     } else {
         card.innerHTML = `
             <div class="artist-card-cover" style="position:relative;">
-                ${imgSrc ? `<img src="${imgSrc}" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="fas fa-user" style="display:none; color:var(--text-muted); font-size: calc(32px + var(--font-offset));"></i>` : '<i class="fas fa-user" style="color:var(--text-muted); font-size: calc(32px + var(--font-offset));"></i>'}
+                ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="fas fa-user" style="display:none; color:var(--text-muted); font-size: calc(32px + var(--font-offset));"></i>` : '<i class="fas fa-user" style="color:var(--text-muted); font-size: calc(32px + var(--font-offset));"></i>'}
                 ${overlayHtml}
             </div>
             <div class="artist-card-info">
@@ -999,7 +999,7 @@ const ALBUM_OVERLAY_HTML = `
 function buildAlbumCard(album: any): HTMLElement {
     const isCompact = _viewMode === 'compact';
     const coverSrc = album.cover_art_path && album.cover_art_path !== 'not-found'
-        ? localUrl(album.cover_art_path)
+        ? localUrlVersioned(album.cover_art_path, album.cover_art_version)
         : '';
     const yearStr = album.year ? String(album.year) : '';
     const songCount = album.song_count || 0;
@@ -1010,7 +1010,7 @@ function buildAlbumCard(album: any): HTMLElement {
     if (isCompact) {
         card.innerHTML = `
             <div class="compact-cover" style="position:relative;">
-                ${coverSrc ? `<img src="${coverSrc}" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="cd-icon" style="display:none; color:var(--text-muted);"></i>` : '<i class="cd-icon" style="color:var(--text-muted);"></i>'}
+                ${coverSrc ? `<img src="${coverSrc}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="cd-icon" style="display:none; color:var(--text-muted);"></i>` : '<i class="cd-icon" style="color:var(--text-muted);"></i>'}
                 ${ALBUM_OVERLAY_HTML}
             </div>
             <div class="compact-info-stack">
@@ -1021,7 +1021,7 @@ function buildAlbumCard(album: any): HTMLElement {
     } else {
         card.innerHTML = `
             <div class="album-card-cover" style="position:relative;">
-                ${coverSrc ? `<img src="${coverSrc}" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="cd-icon" style="display:none; color:var(--text-muted);"></i>` : '<i class="cd-icon" style="color:var(--text-muted);"></i>'}
+                ${coverSrc ? `<img src="${coverSrc}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="cd-icon" style="display:none; color:var(--text-muted);"></i>` : '<i class="cd-icon" style="color:var(--text-muted);"></i>'}
                 ${ALBUM_OVERLAY_HTML}
             </div>
             <div class="album-card-info">

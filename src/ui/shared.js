@@ -26,3 +26,11 @@ export function localUrl(filePath) {
     const prefix = filePath.startsWith('/') ? '/local' : '/local/';
     return prefix + encodeURI(filePath).replace(/#/g, '%23');
 }
+
+/** Like localUrl, but appends the cover's file mtime so browsers can cache
+ *  the image indefinitely while still refreshing when the file changes. */
+export function localUrlVersioned(filePath, version) {
+    const base = localUrl(filePath);
+    if (!base || version === undefined || version === null || version === '') return base;
+    return base + (base.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(String(version));
+}

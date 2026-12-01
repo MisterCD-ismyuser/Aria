@@ -15,7 +15,7 @@ import {
     startSmartDjAction,
     mkQueueItem,
 } from '../../src/player/queue-actions.ts';
-import { escHtml, formatDuration, localUrl } from './shared.js';
+import { escHtml, formatDuration, localUrl, localUrlVersioned } from './shared.js';
 import { showContextMenu } from './context-menu.js';
 import { sendToBurnQueue } from './burn-queue.ts';
 
@@ -146,7 +146,7 @@ export function buildMultiSongContextMenu(songs: any[], clearFn: () => void, ext
 
 export function buildSongRow(song: any, num: number, cb: SongRowCallbacks, allSongIds: number[]): HTMLElement {
     const coverSrc = song.cover_art_path && song.cover_art_path !== 'not-found'
-        ? localUrl(song.cover_art_path)
+        ? localUrlVersioned(song.cover_art_path, song.cover_art_version)
         : '';
     const dur = formatDuration(song.duration_ms || 0);
     const plays = song.play_count || 0;
@@ -304,6 +304,7 @@ export async function renderAlbumDetail(opts: AlbumDetailOptions): Promise<void>
 
     let albumSongs: any[] = [];
     let coverPath = '';
+    let coverVersion = '';
 
     try {
         const raw = bridge.getSongsByAlbum(currentAlbum);
@@ -314,6 +315,7 @@ export async function renderAlbumDetail(opts: AlbumDetailOptions): Promise<void>
     if (albumSongs.length > 0) {
         const firstWithCover = albumSongs.find((s: any) => s.cover_art_path && s.cover_art_path !== 'not-found');
         coverPath = firstWithCover ? firstWithCover.cover_art_path : '';
+        coverVersion = firstWithCover ? firstWithCover.cover_art_version : '';
 
         const totalDur = albumSongs.reduce((sum: number, s: any) => sum + (s.duration_ms || 0), 0);
         const year = albumSongs.find((s: any) => s.year)?.year || '';
@@ -336,7 +338,7 @@ export async function renderAlbumDetail(opts: AlbumDetailOptions): Promise<void>
         }
 
         if (coverPath) {
-            const src = localUrl(coverPath);
+            const src = localUrlVersioned(coverPath, coverVersion);
             if (bg) { bg.style.backgroundImage = `url("${src}")`; bg.style.display = ''; }
             if (cover) {
                 cover.innerHTML = `<img src="${src}" style="width:100%; height:100%; object-fit:cover;">`;

@@ -2,7 +2,7 @@ import * as bridge from '../../bridge.js';
 import * as config from '../../config.js';
 import { buildContextMenuItems } from './album-detail.js';
 import { showContextMenu } from './context-menu.js';
-import { localUrl } from './shared.js';
+import { localUrlVersioned } from './shared.js';
 import {
     playNow,
     playNext,
@@ -430,7 +430,7 @@ function renderMostPlayedCards(scrollerRow, cardW) {
     scrollerRow.innerHTML = '';
     for (const s of _mostPlayed) {
         const src = s.cover_art_path && s.cover_art_path !== 'not-found'
-            ? localUrl(s.cover_art_path) + '?v=' + Date.now()
+            ? localUrlVersioned(s.cover_art_path, s.cover_art_version)
             : '';
         const card = document.createElement('div');
         card.style.cssText = `flex:0 0 ${cardW}px; border-radius:8px; overflow:hidden; background:var(--bg-panel); content-visibility:auto; contain-intrinsic-size:0 ${cardW}px;`;
@@ -438,7 +438,7 @@ function renderMostPlayedCards(scrollerRow, cardW) {
         card.innerHTML = `
             <div style="position:relative; width:${cardW}px; height:${cardW}px;">
                 ${src
-                    ? `<img src="${src}" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+                    ? `<img src="${src}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
                     : ''}
                 <div style="display:${src ? 'none' : 'flex'}; width:100%; height:100%; align-items:center; justify-content:center; background:var(--bg-panel);"><i class="album-icon"></i></div>
                 <div class="mp-card-overlay" style="display:none; position:absolute; inset:0; background:rgba(0,0,0,0.5); flex-direction:column; align-items:center; justify-content:center; gap:12px;">
@@ -512,7 +512,7 @@ function renderRecentlyPlayedCards(rpRow, cardW) {
     }
     for (const s of _recentlyPlayed) {
         const src = s.cover_art_path && s.cover_art_path !== 'not-found'
-            ? localUrl(s.cover_art_path) + '?v=' + Date.now()
+            ? localUrlVersioned(s.cover_art_path, s.cover_art_version)
             : '';
         const card = document.createElement('div');
         card.style.cssText = `flex: 0 0 ${cardW}px; border-radius:8px; overflow:hidden; background:var(--bg-panel); content-visibility:auto; contain-intrinsic-size:0 ${cardW}px;`;
@@ -520,7 +520,7 @@ function renderRecentlyPlayedCards(rpRow, cardW) {
         card.innerHTML = `
             <div style="position:relative; width:${cardW}px; height:${cardW}px;">
                 ${src
-                    ? `<img src="${src}" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+                    ? `<img src="${src}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
                     : ''}
                 <div style="display:${src ? 'none' : 'flex'}; width:100%; height:100%; align-items:center; justify-content:center; background:var(--bg-panel);"><i class="album-icon"></i></div>
                 <div class="rp-card-overlay" style="display:none; position:absolute; inset:0; background:rgba(0,0,0,0.5); flex-direction:column; align-items:center; justify-content:center; gap:12px;">
@@ -594,7 +594,7 @@ function renderExploreCards(exRow, cardW) {
     }
     for (const s of _randomSongs) {
         const src = s.cover_art_path && s.cover_art_path !== 'not-found'
-            ? localUrl(s.cover_art_path) + '?v=' + Date.now()
+            ? localUrlVersioned(s.cover_art_path, s.cover_art_version)
             : '';
         const card = document.createElement('div');
         card.style.cssText = `flex: 0 0 ${cardW}px; border-radius:8px; overflow:hidden; background:var(--bg-panel); content-visibility:auto; contain-intrinsic-size:0 ${cardW}px;`;
@@ -602,7 +602,7 @@ function renderExploreCards(exRow, cardW) {
         card.innerHTML = `
             <div style="position:relative; width:${cardW}px; height:${cardW}px;">
                 ${src
-                    ? `<img src="${src}" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+                    ? `<img src="${src}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
                     : ''}
                 <div style="display:${src ? 'none' : 'flex'}; width:100%; height:100%; align-items:center; justify-content:center; background:var(--bg-panel);"><i class="album-icon"></i></div>
                 <div class="ex-card-overlay" style="display:none; position:absolute; inset:0; background:rgba(0,0,0,0.5); flex-direction:column; align-items:center; justify-content:center; gap:12px;">
@@ -676,14 +676,14 @@ function renderFavoriteSongsCards(row, cardW) {
     }
     for (const s of _favoriteSongs) {
         const src = s.cover_art_path && s.cover_art_path !== 'not-found'
-            ? localUrl(s.cover_art_path) + '?v=' + Date.now()
+            ? localUrlVersioned(s.cover_art_path, s.cover_art_version)
             : '';
         const card = document.createElement('div');
         card.style.cssText = `flex:0 0 ${cardW}px; border-radius:8px; overflow:hidden; background:var(--bg-panel); content-visibility:auto; contain-intrinsic-size:0 ${cardW}px;`;
         card.title = `${s.artist || 'Unknown'} - ${s.title || 'Untitled'}`;
         card.innerHTML = `
             <div style="position:relative; width:${cardW}px; height:${cardW}px;">
-                ${src ? `<img src="${src}" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">` : ''}
+                ${src ? `<img src="${src}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">` : ''}
                 <div style="display:${src ? 'none' : 'flex'}; width:100%; height:100%; align-items:center; justify-content:center; color:var(--accent); font-size: calc(32px + var(--font-offset)); background:var(--bg-panel);"><i class="fas fa-heart"></i></div>
             </div>
             <div style="padding:8px 10px;">
@@ -709,7 +709,7 @@ function renderFavoriteStationsCards(row, cardW) {
         const logo = st.favicon || '';
         card.innerHTML = `
             <div style="width:${cardW}px; height:${cardW}px; display:flex; align-items:center; justify-content:center; background:var(--bg-dark);">
-                ${logo ? `<img src="${logo}" style="max-width:60%; max-height:60%; object-fit:contain;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">` : ''}
+                ${logo ? `<img src="${logo}" loading="lazy" decoding="async" style="max-width:60%; max-height:60%; object-fit:contain;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">` : ''}
                 <div style="display:${logo ? 'none' : 'flex'}; align-items:center; justify-content:center; color:var(--accent); font-size: calc(28px + var(--font-offset));"><i class="fas fa-tower-broadcast"></i></div>
             </div>
             <div style="padding:8px 10px;">
@@ -946,7 +946,7 @@ function renderBanner(host) {
     if (!banner || !cover || !title) return;
 
     if (s.cover_art_path && s.cover_art_path !== 'not-found') {
-        const src = localUrl(s.cover_art_path);
+        const src = localUrlVersioned(s.cover_art_path, s.cover_art_version);
         if (cover) { cover.src = src; cover.style.display = ''; }
         if (placeholder) placeholder.style.display = 'none';
         if (bg) {

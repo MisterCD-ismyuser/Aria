@@ -4,7 +4,7 @@
 // Drag-to-reorder works on both the cards and the detail track list.
 
 import * as bridge from '../../bridge.js';
-import { escHtml, formatDuration, localUrl } from './shared.js';
+import { escHtml, formatDuration, localUrl, localUrlVersioned } from './shared.js';
 import { showContextMenu } from './context-menu.js';
 import { playNow, playNext, addToQueueAction } from '../../src/player/queue-actions.ts';
 import {
@@ -128,7 +128,7 @@ function buildPlaylistCard(p: any): HTMLElement {
 
     const hasCover = p.cover_art_path && p.cover_art_path !== 'not-found';
     const coverStyle = p.color ? `background:${p.color};` : 'background:var(--bg-dark);';
-    const coverImg = hasCover ? `<img src="${localUrl(p.cover_art_path)}" style="width:100%; height:100%; object-fit:cover; position:absolute; inset:0;" onerror="this.remove();">` : '';
+    const coverImg = hasCover ? `<img src="${localUrlVersioned(p.cover_art_path, p.cover_art_version)}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover; position:absolute; inset:0;" onerror="this.remove();">` : '';
 
     card.innerHTML = `
         <div class="playlist-cover" style="position:relative; aspect-ratio:1; ${coverStyle} display:flex; align-items:center; justify-content:center;">
@@ -338,7 +338,7 @@ async function renderDetail(id: number): Promise<void> {
     const bgEl = document.getElementById('pl-banner-bg') as HTMLElement;
     const hasCover = pl.cover_art_path && pl.cover_art_path !== 'not-found';
     if (hasCover) {
-        const src = localUrl(pl.cover_art_path);
+        const src = localUrlVersioned(pl.cover_art_path, pl.cover_art_version);
         bgEl.style.backgroundImage = `url("${src}")`;
         bgEl.style.display = '';
         coverEl.style.background = 'var(--bg-dark)';

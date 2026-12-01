@@ -809,6 +809,30 @@ def _row_to_dict(row):
     return dict(row)
 
 
+def _with_cover_versions(items, path_key="cover_art_path", version_key="cover_art_version"):
+    """Attach a stable per-file cache version (mtime) to card cover paths.
+
+    Keeping the value stable until the file actually changes lets card URLs
+    stay cacheable across renders and launches while still refreshing
+    immediately when a cover is replaced.
+    """
+    seen: dict[str, int] = {}
+    for item in items or []:
+        path = str(item.get(path_key) or "")
+        if not path or path == "not-found":
+            continue
+        version = seen.get(path)
+        if version is None:
+            try:
+                version = int(os.path.getmtime(path))
+            except OSError:
+                version = 0
+            seen[path] = version
+        if version:
+            item[version_key] = version
+    return items
+
+
 # ── CRUD Operations ──
 
 def insert_song(song: dict) -> int:
@@ -1446,7 +1470,7 @@ def get_home_banner() -> list[dict]:
             merged.extend(_row_to_dict(r) for r in fill)
 
         random.shuffle(merged)
-        return merged
+        return _with_cover_versions(merged)
     finally:
         conn.close()
 
@@ -1481,21 +1505,22 @@ def get_most_played(limit: int = 60) -> list[dict]:
             "FROM songs ORDER BY play_count DESC, RANDOM() LIMIT ?",
             (limit,)
         ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+        return _with_cover_versions([_row_to_dict(r) for r in rows])
     finally:
         conn.close()
 
 
-def get_recently_played() -> list[dict]:
+def get_recently_played(limit: int = 60) -> list[dict]:
     """Return songs that have been played at least once, ordered by last played (most recent first)."""
     conn = _connect()
     try:
         rows = conn.execute(
             "SELECT id, title, artist, album, cover_art_path, duration_ms, file_path "
             "FROM songs WHERE last_played IS NOT NULL "
-            "ORDER BY last_played DESC"
+            "ORDER BY last_played DESC LIMIT ?",
+            (limit,)
         ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+        return _with_cover_versions([_row_to_dict(r) for r in rows])
     finally:
         conn.close()
 
@@ -1509,7 +1534,7 @@ def get_random_songs(limit: int = 100) -> list[dict]:
             "FROM songs ORDER BY RANDOM() LIMIT ?",
             (limit,)
         ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+        return _with_cover_versions([_row_to_dict(r) for r in rows])
     finally:
         conn.close()
 
@@ -1523,7 +1548,7 @@ def get_favorite_songs(limit=20) -> list[dict]:
             "FROM songs WHERE rating=2 ORDER BY RANDOM() LIMIT ?",
             (limit,)
         ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+        return _with_cover_versions([_row_to_dict(r) for r in rows])
     finally:
         conn.close()
 
@@ -1551,7 +1576,7 @@ def get_playlists() -> list[dict]:
             "(SELECT COUNT(*) FROM playlist_songs ps WHERE ps.playlist_id = p.id) AS song_count "
             "FROM playlists p ORDER BY p.sort_order, p.id"
         ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+        return _with_cover_versions([_row_to_dict(r) for r in rows])
     finally:
         conn.close()
 
@@ -1595,7 +1620,7 @@ def get_playlist_songs(playlist_id: int) -> list[dict]:
             "WHERE ps.playlist_id = ? ORDER BY ps.position, ps.date_added",
             (playlist_id,),
         ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+        return _with_cover_versions([_row_to_dict(r) for r in rows])
     finally:
         conn.close()
 
@@ -2176,7 +2201,7 @@ def get_album_songs(song_id: int) -> list[dict]:
             "SELECT * FROM songs WHERE artist = ? AND album = ?",
             (row["artist"], row["album"]),
         ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+        return _with_cover_versions([_row_to_dict(r) for r in rows])
     finally:
         conn.close()
 
@@ -2294,6 +2319,7 @@ def get_artists(hide_collaborations: bool = False) -> list[dict]:
     finally:
         conn.close()
 
+    _with_cover_versions(result, path_key="image_path", version_key="image_version")
     result.sort(key=lambda x: x["artist"].lower())
     return result
 
@@ -2362,7 +2388,7 @@ def get_top_songs_by_artist(artist_name: str, limit: int = 5) -> list[dict]:
             f"ORDER BY play_count DESC LIMIT {int(limit)}",
             matching,
         ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+        return _with_cover_versions([_row_to_dict(r) for r in rows])
     finally:
         conn.close()
 
@@ -2405,7 +2431,7 @@ def get_songs_by_album(album_name: str) -> list[dict]:
             "ORDER BY track_num, title COLLATE NOCASE",
             (album_name,),
         ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+        return _with_cover_versions([_row_to_dict(r) for r in rows])
     finally:
         conn.close()
 
@@ -2439,7 +2465,7 @@ def get_albums_by_artist(artist: str) -> list[dict]:
         for alb in albums:
             cnt = conn.execute("SELECT COUNT(*) FROM songs WHERE album = ?", (alb["album"],)).fetchone()
             alb["total_song_count"] = int(cnt[0]) if cnt else alb["song_count"]
-        return albums
+        return _with_cover_versions(albums)
     finally:
         conn.close()
 
@@ -2485,7 +2511,7 @@ def get_all_albums() -> list[dict]:
                 alb["artist"] = global_display[sort_key]
             else:
                 alb["artist"] = alb["_artist_sort"]
-        return albums
+        return _with_cover_versions(albums)
     finally:
         conn.close()
 
@@ -2535,7 +2561,7 @@ def get_albums_by_artist_with_missing(artist: str, include_bpm: bool = False) ->
         for alb in albums:
             cnt = conn.execute("SELECT COUNT(*) FROM songs WHERE album = ?", (alb["album"],)).fetchone()
             alb["total_song_count"] = int(cnt[0]) if cnt else alb["song_count"]
-        return albums
+        return _with_cover_versions(albums)
     finally:
         conn.close()
 
