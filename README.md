@@ -185,7 +185,7 @@ Aria's desktop app ships as a self-contained AppImage. To build it yourself:
    sudo bash scripts/setup_build_env.sh
    ```
 
-   This installs the tools the build needs (Node.js 18+, npm, `binutils`, `mpv`, `ffmpeg`) plus the runtime libraries that get bundled into the AppImage.
+   This installs the tools the build needs (Node.js 20.19+ or 22.12+, npm, `binutils`, `mpv`, `ffmpeg`) plus the runtime libraries that get bundled into the AppImage.
 
 2. **Build the AppImage**:
 
@@ -203,7 +203,7 @@ Notes:
 - **The Auto-Time stack is also on-demand.** Torch and friends install into `~/.local/share/Aria/auto-time-venv` the first time you use Auto-Time.
 - **No system Python is needed.** The build downloads a self-contained CPython (python-build-standalone).
 - **Book conversion is built in.** EPUB, PDF, DOCX, TXT, HTML, FB2, and comic archives convert to reader HTML automatically.
-- **CI**: the included release workflow builds the same AppImage on Ubuntu 24.04 for tagged releases.
+- **CI**: the included GitLab pipeline runs the checks on branches and merge requests, then builds and publishes the AppImage for `v*` tags.
 
 ## Data locations
 

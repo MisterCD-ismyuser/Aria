@@ -28,7 +28,7 @@
 #     longer targeted (a 2027 release: 24.04 is the dominant desktop LTS).
 #
 # Build machine requirements:
-#   - nodejs 18+ / npm              (Ubuntu 20.04: use nodesource)
+#   - nodejs 20.19+ or 22.12+ / npm (Vite 8 requirement)
 #   - mpv on PATH                   (bundled into the AppImage)
 #   - binutils (objdump/readelf)    (Ubuntu: apt install binutils)
 #   - wget / curl / tar / internet
@@ -139,10 +139,15 @@ for tool in node npm mpv ffmpeg ffprobe wget curl tar objdump readelf sha256sum;
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "ERROR: missing required tool: $tool" >&2
         echo "  On Ubuntu/Debian install: sudo apt install -y binutils mpv ffmpeg curl wget" >&2
-        echo "  plus Node.js 18+ (https://nodesource.com) for npm." >&2
+        echo "  plus Node.js 20.19+ or 22.12+ (https://nodesource.com) for npm." >&2
         exit 1
     fi
 done
+if ! node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22 || (a===22 && b>=12) || (a===20 && b>=19) ? 0 : 1)' >/dev/null 2>&1; then
+    echo "ERROR: Vite 8 requires Node.js 20.19+ or 22.12+ (found $(node --version 2>/dev/null || echo missing))." >&2
+    echo "  Install a supported Node.js, e.g. https://deb.nodesource.com/setup_22.x" >&2
+    exit 1
+fi
 echo "  All prerequisites present."
 
 # ── Resource preflight ───────────────────────────────────────────────

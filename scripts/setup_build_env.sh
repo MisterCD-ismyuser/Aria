@@ -8,7 +8,7 @@
 #   sudo bash scripts/setup_build_env.sh
 #
 # On other distros, install the equivalent of: binutils, mpv, curl, wget,
-# git, tar, and Node.js 18+ (npm).
+# git, tar, and Node.js 20.19+ or 22.12+ (npm).
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -69,13 +69,13 @@ apt_install_existing \
     libatk1.0-0 libatk1.0-0t64 libatspi2.0-0 libatspi2.0-0t64 \
     libpulse0 libpulse0t64
 
-echo "=== Ensuring Node.js 18+ (npm) ==="
+echo "=== Ensuring Node.js 20.19+ or 22.12+ (npm) ==="
 if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 && \
-   [ "$(node --version | sed 's/^v//' | cut -d. -f1)" -ge 18 ]; then
+   node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22 || (a===22 && b>=12) || (a===20 && b>=19) ? 0 : 1)' >/dev/null 2>&1; then
     echo "  Node $(node --version) already present."
 else
-    # Ubuntu 20.04 ships node 10; install a modern one from nodesource.
-    curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+    # Vite 8 requires Node 20.19+ / 22.12+; Ubuntu 24.04 ships Node 18.
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
     apt-get install -y --no-install-recommends nodejs
 fi
 
