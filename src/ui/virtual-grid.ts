@@ -18,6 +18,7 @@ export interface VirtualGridOptions {
     overscan?: number;
     gap?: number;
     customScrollbar?: boolean;
+    scrollbarAlignEl?: HTMLElement | null;
     estimateRowHeight?: (columns: number, template: string) => number;
     renderRow: (row: HTMLElement, startIndex: number, endIndex: number, columns: number) => void;
     onMetrics?: (metrics: VirtualGridMetrics) => void;
@@ -81,7 +82,7 @@ export class VirtualGrid {
             this.scroller.style.overflowX = "hidden";
             this.scroller.style.overscrollBehavior = "contain";
             if (options.customScrollbar !== false) {
-                this.scrollbar = applyScrollbar(this.scroller, null, 0, 'aria-scrollbar-main');
+                this.scrollbar = applyScrollbar(this.scroller, null, 0, 'aria-scrollbar-main', options.scrollbarAlignEl || null);
             }
         }
         this.spacer = document.createElement("div");

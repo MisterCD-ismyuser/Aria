@@ -7,7 +7,7 @@
 //   applyScrollbar(document.getElementById('my-container'));
 //   applyScrollbar(container, parent);  // for modals/overlays
 
-export function applyScrollbar(container, parent, offsetX = 0, extraClass = '') {
+export function applyScrollbar(container, parent, offsetX = 0, extraClass = '', alignEl = null) {
   if (!container) return;
 
   // Hide native scrollbar
@@ -30,6 +30,7 @@ export function applyScrollbar(container, parent, offsetX = 0, extraClass = '') 
   let dragging = false;
   let startY = 0;
   let startScroll = 0;
+  let _trackH = 0;
   let _scrollTimer = null;
 
   function flashThumb() {
@@ -52,22 +53,26 @@ export function applyScrollbar(container, parent, offsetX = 0, extraClass = '') 
       return;
     }
 
-    const ratio = ch / sh;
-    const thumbH = Math.max(24, ratio * ch);
     const maxScroll = sh - ch;
+    const ratio = ch / sh;
 
     track.style.display = '';
 
+    let trackH = ch;
     if (parent) {
       track.style.height = ch + 'px';
     } else {
       const r = container.getBoundingClientRect();
-      track.style.top = r.top + 'px';
-      track.style.left = (r.right - 8 + offsetX) + 'px';
-      track.style.height = ch + 'px';
+      const ar = alignEl ? alignEl.getBoundingClientRect() : null;
+      trackH = ar ? Math.max(1, ar.height) : ch;
+      track.style.top = (ar ? ar.top : r.top) + 'px';
+      track.style.left = ((ar ? ar.right : r.right) - 8 + offsetX) + 'px';
+      track.style.height = trackH + 'px';
     }
+    _trackH = trackH;
 
-    const maxTop = ch - thumbH;
+    const thumbH = Math.max(24, ratio * trackH);
+    const maxTop = trackH - thumbH;
     const top = maxScroll > 0 ? (st / maxScroll) * maxTop : 0;
     thumb.style.height = thumbH + 'px';
     thumb.style.top = Math.round(top) + 'px';
@@ -89,7 +94,7 @@ export function applyScrollbar(container, parent, offsetX = 0, extraClass = '') 
     const sh = container.scrollHeight;
     const thumbH = parseFloat(thumb.style.height) || 24;
     const maxScroll = sh - ch;
-    const bodyH = ch;
+    const bodyH = _trackH || ch;
     const maxTop = bodyH - thumbH;
     const rect = track.getBoundingClientRect();
     const clickY = e.clientY - rect.top;
@@ -103,7 +108,7 @@ export function applyScrollbar(container, parent, offsetX = 0, extraClass = '') 
     const sh = container.scrollHeight;
     const thumbH = parseFloat(thumb.style.height) || 24;
     const maxScroll = sh - ch;
-    const bodyH = ch;
+    const bodyH = _trackH || ch;
     const maxTop = bodyH - thumbH;
     const dy = e.clientY - startY;
     const st = maxTop > 0 ? startScroll + (dy / maxTop) * maxScroll : 0;

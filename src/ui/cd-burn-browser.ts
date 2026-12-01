@@ -109,6 +109,7 @@ export function mountBurnBrowser(
   host: HTMLElement,
   data: BurnLibrary,
 ): { setView: (view: BurnView) => void; destroy: () => void } {
+  const scrollbarAlignEl = document.getElementById("library-content");
   let view: BurnView = "tracks";
   let grid: VirtualGrid | null = null;
   let suppressArtistClick = false;
@@ -186,6 +187,7 @@ export function mountBurnBrowser(
     grid = new VirtualGrid({
       scroller: content,
       content,
+      scrollbarAlignEl,
       gap: 6,
       overscan: 8,
       estimateRowHeight: () => 86,
@@ -229,6 +231,7 @@ export function mountBurnBrowser(
     grid = new VirtualGrid({
       scroller: content,
       content,
+      scrollbarAlignEl,
       gap: 12,
       overscan: 6,
       estimateRowHeight: (_columns, template) => {
@@ -280,6 +283,7 @@ export function mountBurnBrowser(
     grid = new VirtualGrid({
       scroller: content,
       content,
+      scrollbarAlignEl,
       gap: 12,
       overscan: 6,
       estimateRowHeight: (_columns, template) => {
@@ -322,6 +326,7 @@ export function mountBurnBrowser(
     grid = new VirtualGrid({
       scroller: content,
       content,
+      scrollbarAlignEl,
       gap: 12,
       overscan: 6,
       estimateRowHeight: () => 84,
