@@ -96,16 +96,35 @@ _onEnter['/editor'] = async (params) => {
     // Save the previously playing track so reset can restore it
     const { getState } = await import('./src/player/store.ts');
     const currentTrack = getState().track;
+    const radioActive = document.body.classList.contains('radio-active');
+    let audiobookActive = false;
+    try {
+        const { getAudiobookState } = await import('./src/player/audiobook-queue.ts');
+        audiobookActive = getAudiobookState().mode === 'playing';
+    } catch (_) {}
+    let cdActive = false;
+    try {
+        const { getCdState } = await import('./src/player/cd-store.ts');
+        cdActive = getCdState().playerActive;
+    } catch (_) {}
+    const sameTrack = !radioActive && !audiobookActive && !cdActive &&
+        !!currentTrack && currentTrack.path === song.file_path;
     if (currentTrack && currentTrack.path !== song.file_path) {
         window._previousTrack = currentTrack;
     }
 
     const svc = await import('./src/player/service.ts');
     const { skipAutoAdvance } = await import('./src/player/bridge-adapter.js');
-    svc.updateTrackMeta(song.artist || '', song.album || '');
-    svc.updateTrackArt(song.cover_art_path || '');
     skipAutoAdvance();
-    svc.loadTrack(song.file_path, false, true);
+    if (sameTrack) {
+        // Entering the editor for the song that is already playing must not
+        // reload the player. Keep the current position and play/pause state.
+        bridge.setEditorMode(true);
+    } else {
+        svc.updateTrackMeta(song.artist || '', song.album || '');
+        svc.updateTrackArt(song.cover_art_path || '');
+        svc.loadTrack(song.file_path, false, true);
+    }
     window._nativeAudioPath = song.file_path;
 
     // Decode audio for waveform rendering
