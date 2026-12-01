@@ -3,11 +3,7 @@ build/
 dist/
 node_modules/
 
-# Legacy local backups from the pre-Git workflow (not tracked)
-bak/
-
-# Archives / binaries
-effects-archive/
+# Release artifacts
 *.AppImage
 *.AppImage.sha256
 *.img
@@ -16,21 +12,17 @@ effects-archive/
 
 # Python
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
 *.egg-info/
-venv/
-venvold/
-venvbuild/
+.venv/
+venv*/
 
 # Logs
 *.log
 
-# Env / secrets
+# Local environment
 .env
 .env.*
-!.env.example
 
 # Editor / OS
 .DS_Store
@@ -40,20 +32,10 @@ Thumbs.db
 *.swp
 .Trash-*/
 
-# Local assistant/project instructions (kept locally, not published)
+# Local assistant/project instructions
 AGENTS.md
 
-# Local development/research files (not published)
-virtual-grid-test.html
-perf/
-serve.py
-scripts/compare_bpm_key.py
-scripts/reference_bpm_key.py
-scripts/fetch_songbpm.py
-scripts/songbpm_eminem.json
-scripts/migrate_opencode.sh
-
-# Local backup files
+# Backup files
 *.bak
 *.old
 *.orig
