@@ -11,7 +11,9 @@
 #      exact class of the 2026-10 crash (host coreutils began requiring a newer
 #      libsystemd symbol than the bundled copy).
 #   3. Optional — if a Qt runtime is installed, `Aria-core --check-qt` must not
-#      abort in hardware mode.
+#      abort in hardware mode. On headless build machines the probe uses Qt's
+#      offscreen platform so it still exercises WebEngine instead of dying for
+#      lack of a display.
 #
 # Usage: smoke_test.sh --appdir <AppDir> [--runtime <qt-runtime-dir>]
 # Exit: 0 = all pass; 1 = hard failure; 2 = passed, but optional checks skipped.
@@ -36,6 +38,14 @@ fail=0
 skipped=0
 
 echo "== Aria smoke test (appdir=$APPDIR) =="
+
+# Build machines (CI containers) often have no display server. Without a
+# platform plugin Qt aborts before WebEngine can be tested, so use the
+# offscreen plugin when headless. An explicit QT_QPA_PLATFORM still wins.
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${QT_QPA_PLATFORM:-}" ]; then
+    export QT_QPA_PLATFORM=offscreen
+    echo "  headless: using Qt offscreen platform for the probe"
+fi
 
 # 1) Bundled binaries resolve their own dependencies with an EMPTY
 #    LD_LIBRARY_PATH (i.e. purely via RUNPATH).
