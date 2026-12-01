@@ -57,6 +57,7 @@ from app.paths import (
     RADIO_FAVICON_DIR as _RADIO_FAVICON_DIR,
     RADIO_STATIONS_CACHE as _RADIO_STATIONS_CACHE,
     PLAYLIST_COVERS_DIR as _PLAYLIST_COVERS_DIR,
+    CACHE_DIR as _CACHE_DIR,
 )
 
 # Lyrics-editor undo history lives in its own file so the (potentially
@@ -1455,6 +1456,7 @@ class WebBridge(QObject):
         self._convert_conflict_actions: list[str] | None = None
         self._app_backup_active = False
         self._app_backup_state_lock = threading.Lock()
+        self._pending_native_drops: list[str] = []
 
         # Config cache + debounced writer. JS calls save_config with partial
         # blobs (e.g. {volume: 0.5}); we merge into the cache and write
@@ -3079,6 +3081,22 @@ class WebBridge(QObject):
             print(f"[Library] update_song failed: {e}")
             return False
 
+    def queue_native_drops(self, paths):
+        """Store local file paths captured from a native Qt drop event."""
+        try:
+            self._pending_native_drops = [str(p) for p in (paths or []) if p]
+            print(f"[DBG Drop] queued native drops: {self._pending_native_drops}", flush=True)
+        except Exception:
+            self._pending_native_drops = []
+
+    @pyqtSlot(result=str)
+    def take_native_drops(self):
+        """Return and clear paths captured from the native drop event."""
+        paths = self._pending_native_drops
+        self._pending_native_drops = []
+        print(f"[DBG Drop] take native drops: {paths}", flush=True)
+        return json.dumps(paths)
+
     @pyqtSlot(str, result=str)
     def probe_file_tags(self, file_path):
         """Return file-level embedded tags (ffprobe) as JSON."""
@@ -3088,6 +3106,94 @@ class WebBridge(QObject):
         except Exception as e:
             print(f"[Library] probe_file_tags failed: {e}")
             return "{}"
+
+    @pyqtSlot(str, str, str, str, result=bool)
+    def write_file_metadata(self, file_path, meta_json, mode="all", cover_path=""):
+        """Write metadata to an arbitrary audio file without requiring a DB row."""
+        try:
+            from app.metadata import write_metadata_to_file
+            from app.file_associations import AUDIO_EXTENSIONS as _AUDIO_EXTS
+            path = Path(str(file_path or ""))
+            if not path.is_file() or path.suffix.lower() not in _AUDIO_EXTS:
+                return False
+            meta = json.loads(meta_json or "{}")
+            if not isinstance(meta, dict):
+                return False
+            return bool(write_metadata_to_file(
+                str(path), meta, mode or "all", cover_path or ""
+            ))
+        except Exception as e:
+            print(f"[Library] write_file_metadata failed: {e}")
+            return False
+
+    @pyqtSlot(str, result=str)
+    def stage_cover_source(self, source):
+        """Copy/download an image to a staging path for the metadata editor."""
+        try:
+            import hashlib
+            import shutil
+            import urllib.request
+            from pathlib import Path
+            source = str(source or "").strip()
+            if not source:
+                return ""
+            folder = _CACHE_DIR / "metadata-covers"
+            folder.mkdir(parents=True, exist_ok=True)
+            if source.startswith(("http://", "https://")):
+                if not _safe_cover_url(source):
+                    return ""
+                req = urllib.request.Request(
+                    source, headers={"User-Agent": "Aria/2.1", "Connection": "close"}
+                )
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    content_type = str(resp.headers.get("Content-Type", "")).lower()
+                    if "image" not in content_type and "octet-stream" not in content_type:
+                        return ""
+                    data = resp.read(20 * 1024 * 1024 + 1)
+                if len(data) > 20 * 1024 * 1024:
+                    return ""
+                if "png" in content_type:
+                    ext = ".png"
+                elif "webp" in content_type:
+                    ext = ".webp"
+                elif "gif" in content_type:
+                    ext = ".gif"
+                else:
+                    ext = ".jpg"
+            else:
+                src = Path(source)
+                if not src.is_file():
+                    return ""
+                ext = src.suffix.lower()
+                if ext not in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
+                    return ""
+                data = src.read_bytes()
+            if not _is_image_bytes(data):
+                return ""
+            digest = hashlib.sha1(data).hexdigest()[:20]
+            dest = folder / f"{digest}{ext}"
+            if not dest.is_file():
+                tmp = dest.with_name(dest.name + ".tmp")
+                tmp.write_bytes(data)
+                tmp.replace(dest)
+            return str(dest)
+        except Exception as e:
+            print(f"[Library] stage_cover_source failed: {e}")
+            return ""
+
+    @pyqtSlot(result=str)
+    def pick_cover_source(self):
+        """Open a file picker for cover art without requiring a DB song."""
+        try:
+            from PyQt6.QtWidgets import QFileDialog
+            path = QFileDialog.getOpenFileName(
+                self.parent(), "Select Cover Image", "",
+                "Images (*.jpg *.jpeg *.png *.gif *.webp)",
+            )[0]
+            return path or ""
+        except Exception as e:
+            print(f"[Library] pick_cover_source failed: {e}")
+            return ""
 
     @pyqtSlot(int, str, result=bool)
     def write_song_metadata_to_file(self, song_id, mode="missing"):

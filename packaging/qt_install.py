@@ -28,6 +28,7 @@ Usage:
 
 import argparse
 import ctypes
+import hashlib
 import json
 import os
 import re
@@ -312,6 +313,14 @@ def resolve_set(top_version: str, glibc: tuple[int, int] | None) -> dict | None:
 
 # ── Download + install ───────────────────────────────────────────────
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def download(wheels: list, tmpdir: Path) -> None:
     total = sum(wf["size"] for _, wf in wheels)
     done = 0
@@ -319,15 +328,39 @@ def download(wheels: list, tmpdir: Path) -> None:
     for i, (name, wf) in enumerate(wheels):
         _pf("S", f"Downloading {wf['filename']} ({i + 1}/{n})...")
         dest = tmpdir / wf["filename"]
-        req = urllib.request.Request(wf["url"], headers=UA)
-        with urllib.request.urlopen(req, timeout=60) as resp, open(dest, "wb") as out:
-            while True:
-                chunk = resp.read(CHUNK)
-                if not chunk:
+        expected = str((wf.get("digests") or {}).get("sha256") or "")
+        expected_size = int(wf.get("size") or 0)
+        last_error = ""
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(wf["url"], headers=UA)
+                with urllib.request.urlopen(req, timeout=60) as resp, open(dest, "wb") as out:
+                    while True:
+                        chunk = resp.read(CHUNK)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        done += len(chunk)
+                        _pf("P", int(done * 99 / total))
+                actual_size = dest.stat().st_size
+                actual_hash = _file_sha256(dest)
+                if expected and actual_hash != expected:
+                    last_error = f"checksum mismatch ({actual_hash} != {expected})"
+                elif expected_size and actual_size != expected_size:
+                    last_error = f"size mismatch ({actual_size} != {expected_size})"
+                else:
                     break
-                out.write(chunk)
-                done += len(chunk)
-                _pf("P", int(done * 99 / total))
+            except Exception as exc:
+                last_error = str(exc)
+            dest.unlink(missing_ok=True)
+            if attempt < 2:
+                print(
+                    f"[qt-install] {wf['filename']} download failed ({last_error}); retrying...",
+                    file=sys.stderr,
+                    flush=True,
+                )
+        else:
+            raise RuntimeError(f"could not download {wf['filename']}: {last_error}")
     _pf("S", "Installing...")
 
 
@@ -347,7 +380,7 @@ def install(target_dir: Path, wheels: list, tmpdir: Path) -> int:
     cmd = [
         sys.executable, "-m", "pip", "install",
         "--disable-pip-version-check", "--no-input", "--no-index", "--no-deps",
-        "--target", str(staging),
+        "--no-cache-dir", "--target", str(staging),
     ] + wheel_paths
     print("[qt-install] " + " ".join(cmd), flush=True)
     # Pin pip's User-Agent so it never computes one via `distro`/`uname -rs`.

@@ -755,6 +755,25 @@ PYEOF
         exit 1
     fi
 
+    # 2b) Sanity-check bundled external tools before packing. A corrupted
+    #     mpv/ffprobe binary produces systemd core dumps on every launch, so
+    #     fail the build here instead of shipping it.
+    for tool in mpv ffmpeg ffprobe; do
+        bin="$APPDIR/usr/bin/$tool"
+        [ -x "$bin" ] || continue
+        if [ "$tool" = "mpv" ]; then
+            check_args=(--no-config --version)
+        else
+            check_args=(-version)
+        fi
+        if ! env -u LD_LIBRARY_PATH "$bin" "${check_args[@]}" >/dev/null 2>&1; then
+            echo "ERROR: bundled $tool failed its self-test (corrupted binary?)." >&2
+            echo "  Rebuild on a clean base or reinstall the $tool package, then try again." >&2
+            exit 1
+        fi
+        echo "  Bundled $tool self-test OK"
+    done
+
     # 3) Assemble the AppImage with the pre-fetched runtime (offline).
     if [ ! -s "$APPIMAGE_RUNTIME" ]; then
         echo "ERROR: no AppImage runtime available; cannot build" >&2

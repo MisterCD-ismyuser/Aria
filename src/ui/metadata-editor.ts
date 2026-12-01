@@ -82,6 +82,196 @@ let _dbMeta: Partial<Song> | null = null;
 let _initialized = false;
 let _filterMissingOnly = false;
 let _filterIncludeBpm = false;
+let _nextExternalId = -1;
+const _externalLoading = new Set<string>();
+
+const AUDIO_DROP_EXTS = new Set([
+  ".mp3", ".flac", ".wav", ".ogg", ".oga", ".m4a", ".aac", ".wma",
+  ".opus", ".aiff", ".aif", ".ape", ".m4b", ".tta", ".tak", ".wv",
+  ".mka", ".w64", ".caf", ".mp1", ".mp2", ".spx", ".dsf",
+]);
+const IMAGE_DROP_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif"]);
+
+function pathExt(path: string): string {
+  const clean = path.split(/[?#]/, 1)[0];
+  const idx = clean.lastIndexOf(".");
+  return idx >= 0 ? clean.slice(idx).toLowerCase() : "";
+}
+
+function isImagePath(path: string): boolean {
+  return IMAGE_DROP_EXTS.has(pathExt(path));
+}
+
+function normalizeDropTarget(value: string): string {
+  const text = String(value || "").trim();
+  if (!text || text.startsWith("#")) return "";
+  if (text.startsWith("file://")) {
+    try {
+      const url = new URL(text);
+      if (url.hostname && url.hostname !== "localhost") return "";
+      return decodeURIComponent(url.pathname);
+    } catch (_) {
+      return "";
+    }
+  }
+  return text;
+}
+
+function dropSources(event: DragEvent): { paths: string[]; urls: string[] } {
+  const paths = new Set<string>();
+  const urls = new Set<string>();
+  const dt = event.dataTransfer;
+  if (!dt) return { paths: [], urls: [] };
+  const add = (value: string) => {
+    const target = normalizeDropTarget(value);
+    if (!target) return;
+    if (/^https?:\/\//i.test(target)) urls.add(target);
+    else paths.add(target);
+  };
+  for (const line of (dt.getData("text/uri-list") || "").split(/\r?\n/)) add(line);
+  add(dt.getData("text/plain") || "");
+  for (const file of Array.from(dt.files || [])) {
+    const filePath = (file as any).path;
+    if (filePath) add(String(filePath));
+  }
+  return { paths: [...paths], urls: [...urls] };
+}
+
+async function takeNativeDropPaths(): Promise<string[]> {
+  try {
+    const raw = await bridge.takeNativeDrops();
+    return JSON.parse(String(raw || "[]"));
+  } catch (_) {
+    return [];
+  }
+}
+
+function setupDropSupport(): void {
+  const section = document.getElementById("section-metadata");
+  if (!section) return;
+
+  const clear = () => section.classList.remove("metadata-drop-active");
+  section.addEventListener("dragenter", (event) => {
+    if (!event.dataTransfer) return;
+    event.preventDefault();
+    event.stopPropagation();
+    section.classList.add("metadata-drop-active");
+  });
+  section.addEventListener("dragover", (event) => {
+    if (!event.dataTransfer) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "copy";
+    section.classList.add("metadata-drop-active");
+  });
+  section.addEventListener("dragleave", (event) => {
+    if (!section.contains(event.relatedTarget as Node)) clear();
+  });
+  section.addEventListener("drop", (event) => {
+    console.log("[aria-player][metadata-drop] drop", {
+      types: Array.from(event.dataTransfer?.types || []),
+      files: Array.from(event.dataTransfer?.files || []).map((f) => (f as any).path || f.name),
+    });
+    const transfer = event.dataTransfer;
+    if (transfer && (transfer.files.length > 0 || transfer.types.length > 0)) {
+      // Metadata owns file drops while this page is open; never let them fall
+      // through to the global lyrics-editor drop handler.
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    const { paths } = dropSources(event);
+    clear();
+    // Native Qt drags are handled by __ariaNativeDrop, which receives the
+    // absolute paths directly. This only covers plain browser drags.
+    const isAudioPath = (path: string) => path.startsWith("/") && AUDIO_DROP_EXTS.has(pathExt(path));
+    const audioPaths = paths.filter(isAudioPath);
+    console.log("[aria-player][metadata-drop] browser audio", audioPaths);
+    if (!audioPaths.length) return;
+    try {
+      const task = addExternalSongs(audioPaths);
+      task.catch((err) => console.log("[aria-player][metadata-drop] add failed", String(err)));
+    } catch (err) {
+      console.log("[aria-player][metadata-drop] add threw", String(err));
+    }
+  });
+
+  (window as any).__ariaNativeDrop = async (incoming?: string[]) => {
+    const nativePaths = Array.isArray(incoming) && incoming.length
+      ? incoming
+      : await takeNativeDropPaths();
+    console.log("[aria-player][metadata-drop] native", window.location.hash, nativePaths);
+    if (!window.location.hash.startsWith("#/metadata")) return;
+    const audioPaths = nativePaths.filter((path) => AUDIO_DROP_EXTS.has(pathExt(path)));
+    if (audioPaths.length) {
+      console.log("[aria-player][metadata-drop] native audio", audioPaths);
+      try {
+        addExternalSongs(audioPaths).catch((err) => console.log("[aria-player][metadata-drop] add failed", String(err)));
+      } catch (err) {
+        console.log("[aria-player][metadata-drop] add threw", String(err));
+      }
+      return;
+    }
+    const imagePath = nativePaths.find(isImagePath);
+    if (imagePath) (window as any).__ariaApplyCoverSource?.(imagePath);
+    if (!audioPaths.length && !imagePath) {
+      console.log("[aria-player][metadata-drop] native ignored", nativePaths);
+    }
+  };
+}
+
+async function addExternalSongs(paths: string[]): Promise<void> {
+  console.log("[aria-player][metadata-drop] addExternalSongs", paths);
+  const fresh = paths.filter((path) => !_externalLoading.has(path));
+  if (!fresh.length) return;
+  fresh.forEach((path) => _externalLoading.add(path));
+  try {
+    const added: Song[] = [];
+    for (const path of fresh) {
+      const existing = _songs.find((song) => song.file_path === path);
+      if (existing) {
+        if (!added.length) selectSong(existing);
+        continue;
+      }
+      let tags: Record<string, unknown> = {};
+      try {
+        const raw = bridge.probeFileTags(path);
+        const json = raw && typeof (raw as unknown as Promise<unknown>).then === "function"
+          ? await (raw as unknown as Promise<string>)
+          : raw as string;
+        tags = JSON.parse(json || "{}");
+      } catch (_) {
+        tags = {};
+      }
+      const fileName = path.split("/").pop() || path;
+      const stem = fileName.replace(/\.[^.]+$/, "");
+      const song: Song = {
+        id: _nextExternalId--,
+        title: String(tags.title || stem),
+        artist: String(tags.artist || ""),
+        album: String(tags.album || ""),
+        track_num: tags.track_num == null ? null : Number(tags.track_num),
+        genre: String(tags.genre || ""),
+        year: tags.year == null ? null : Number(tags.year),
+        bpm: tags.bpm == null ? null : Number(tags.bpm),
+        key_signature: String(tags.key_signature || ""),
+        cover_art_path: "",
+        other_tags: "",
+        file_path: path,
+        file_name: fileName,
+        duration_ms: 0,
+        metadata_absent: 0,
+      };
+      _songs.push(song);
+      added.push(song);
+    }
+    if (!added.length) return;
+    renderTrackList(getFilteredSongs());
+    selectSong(added[0]);
+    showToast(added.length === 1 ? "External file loaded - not in library" : `${added.length} external files loaded`);
+  } finally {
+    fresh.forEach((path) => _externalLoading.delete(path));
+  }
+}
 
 export function setCoverSongId(id: number): void {
   _coverSongId = id;
@@ -104,10 +294,12 @@ export function initMetadataEditor(): void {
   setupSaveButton();
   setupWriteButton();
   setupCoverArt();
+  setupDropSupport();
   setupMetadataSearch();
   setupSendToAlbum();
   renderEmptyTables();
   setupTabSwitching();
+  updateDropHint();
 
   // Show track panel by default
   const trackList = document.getElementById('metadata-track-list');
@@ -176,8 +368,15 @@ function setupTabSwitching(): void {
           renderEmptyTables();
         }
       }
+      updateDropHint();
     });
   });
+}
+
+function updateDropHint(): void {
+  const hint = document.getElementById('metadata-drop-hint');
+  if (!hint) return;
+  hint.style.display = (!_lastSelectedSong && isTracksTab()) ? '' : 'none';
 }
 
 /** Show album-tab DOM (hide track, show album panels, set labels).
@@ -224,6 +423,7 @@ export async function switchToMetadataAlbumTab(
   document.querySelectorAll('.metadata-tab').forEach(t => t.classList.remove('active'));
   const albumTab = document.querySelector('.metadata-tab[data-tab="album"]') as HTMLElement | null;
   if (albumTab) albumTab.classList.add('active');
+  updateDropHint();
 
   const m = await import('./metadata-editor-album.ts');
   m.initAlbumTab();
@@ -517,6 +717,10 @@ function renderTrackList(songs: Song[], searchQuery?: string): void {
     const div = document.createElement('div');
     div.className = 'metadata-track-item';
     if (song.id === _selectedId) div.classList.add('selected');
+    if (song.id < 0) {
+      div.classList.add('metadata-external');
+      div.title = 'External file - not in library';
+    }
     div.dataset.songId = String(song.id);
 
     div.innerHTML =
@@ -544,11 +748,23 @@ export function selectSong(song: Song): void {
   renderMetadataTable(song);
 
   updateCoverPreview(song);
+  updateDropHint();
 
   // Show "Send to Album Tab" button when a song with album info is selected
+  const external = song.id < 0;
   const sendToAlbumBtn = document.getElementById('metadata-send-to-album');
   if (sendToAlbumBtn) {
-    sendToAlbumBtn.style.display = (song.artist && song.album) ? '' : 'none';
+    sendToAlbumBtn.style.display = (!external && song.artist && song.album) ? '' : 'none';
+  }
+  const saveBtn = document.getElementById('metadata-btn-save');
+  if (saveBtn) {
+    saveBtn.classList.toggle('metadata-external-disabled', external);
+    saveBtn.title = external ? 'External file - use Overwrite File Metadata' : '';
+  }
+  const coverSaveBtn = document.getElementById('metadata-cover-save');
+  if (coverSaveBtn) {
+    coverSaveBtn.classList.toggle('metadata-external-disabled', external);
+    coverSaveBtn.title = external ? 'External file - use Overwrite Cover to File' : '';
   }
 
   requestAnimationFrame(() => {
@@ -694,7 +910,7 @@ function renderMetadataTable(song: Song): void {
     '<td class="metadata-col-db-label">Plays</td>' +
     '<td class="metadata-col-db-value" style="display:flex; align-items:center; gap:8px;">' +
     `<span style="color:var(--text-muted); font-size: calc(13px + var(--font-offset));">${plays}</span>` +
-    '<span id="metadata-clear-plays" class="metadata-plays-trash" style="color:var(--text-muted); cursor:pointer; font-size:calc(13px + var(--font-offset)); transition:color 0.15s;"><i class="fas fa-trash"></i></span>' +
+    (song.id < 0 ? '' : '<span id="metadata-clear-plays" class="metadata-plays-trash" style="color:var(--text-muted); cursor:pointer; font-size:calc(13px + var(--font-offset)); transition:color 0.15s;"><i class="fas fa-trash"></i></span>') +
     '</td>' +
     '</tr>';
 
@@ -809,6 +1025,10 @@ function setupSaveButton(): void {
   if (!btn) return;
   btn.addEventListener('click', () => {
     if (!_dbMeta || _selectedId == null) return;
+    if (_selectedId < 0) {
+      showToast('External file - use Overwrite File Metadata');
+      return;
+    }
     const payload: Record<string, unknown> = { id: _selectedId };
     for (const field of FIELDS) {
       if (_dbMeta[field] !== undefined) {
@@ -835,22 +1055,28 @@ function setupWriteButton(): void {
     btn,
     '<i class="fas fa-triangle-exclamation"></i> This will overwrite all file tags with the info in the data base. This cannot be undone.',
     () => {
-      if (_selectedId == null) return;
-      if (_dbMeta) {
-        const payload: Record<string, unknown> = { id: _selectedId };
-        for (const field of FIELDS) {
-          if (_dbMeta[field] !== undefined) {
-            payload[field] = clampValue(field, _dbMeta[field]);
-          }
-        }
-        bridge.updateSong(JSON.stringify(payload));
+      if (_selectedId == null || !_dbMeta) return;
+      const external = _selectedId < 0;
+      const fields: Record<string, unknown> = {};
+      for (const field of FIELDS) {
+        if (_dbMeta[field] !== undefined) fields[field] = clampValue(field, _dbMeta[field]);
       }
-      const raw = bridge.writeSongMetadataToFile(_selectedId, 'all');
+      const coverPath = String(_dbMeta.cover_art_path || "");
+      let raw: unknown;
+      if (external) {
+        raw = bridge.writeFileMetadata(
+          String(_dbMeta.file_path || ""), JSON.stringify(fields), 'all', coverPath,
+        );
+      } else {
+        bridge.updateSong(JSON.stringify({ id: _selectedId, ...fields }));
+        raw = bridge.writeSongMetadataToFile(_selectedId, 'all');
+      }
       function done(ok: unknown): void {
         if (ok) {
           btn.classList.add('btn-success');
           showToast('Metadata overwritten to file');
-          refreshFileTags();
+          if (external) { syncSavedData(); refreshFileTags(); }
+          else refreshFileTags();
           setTimeout(() => btn.classList.remove('btn-success'), 2000);
         } else {
           showToast('Overwrite failed');
@@ -899,6 +1125,50 @@ function setupCoverArt(): void {
   const modalResults = document.getElementById('cover-search-results');
   let _modalScrollbar: { destroy: () => void } | null = null;
   let _coverSearchSeq = 0;
+
+  function applyStagedCover(source: string): void {
+    if (!_dbMeta || !source) return;
+    const raw = bridge.stageCoverSource(source);
+    function done(path: string): void {
+      if (!path) { showToast('Could not load image'); return; }
+      (_dbMeta as Record<string, unknown>).cover_art_path = path;
+      updateCoverPreview(_dbMeta as Song);
+      showToast('Cover art updated - save or overwrite to persist');
+    }
+    if (raw && typeof (raw as unknown as Promise<unknown>).then === 'function') {
+      (raw as unknown as Promise<string>).then(done, () => showToast('Could not load image'));
+    } else {
+      done(String(raw || ''));
+    }
+  }
+
+  (window as any).__ariaApplyCoverSource = applyStagedCover;
+  const coverPreview = document.querySelector<HTMLElement>('#metadata-cover-section .metadata-cover-preview');
+  if (coverPreview) {
+    coverPreview.addEventListener('dragover', (event) => {
+      const { paths, urls } = dropSources(event);
+      const hasImage = (path: string) => path.startsWith("/") && isImagePath(path);
+      if (!paths.some(hasImage) && !urls.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      coverPreview.classList.add('metadata-cover-drop');
+    });
+    coverPreview.addEventListener('dragleave', (event) => {
+      if (!coverPreview.contains(event.relatedTarget as Node)) {
+        coverPreview.classList.remove('metadata-cover-drop');
+      }
+    });
+    coverPreview.addEventListener('drop', (event) => {
+      const { paths, urls } = dropSources(event);
+      const isLocalImage = (path: string) => path.startsWith("/") && isImagePath(path);
+      const source = paths.find(isLocalImage) || urls[0] || '';
+      if (!source) return;
+      event.preventDefault();
+      event.stopPropagation();
+      coverPreview.classList.remove('metadata-cover-drop');
+      applyStagedCover(source);
+    });
+  }
 
   function openModal(): void {
     if (!modal || !modalInput || !modalResults) return;
@@ -965,6 +1235,11 @@ function setupCoverArt(): void {
         if (songId == null) return;
         const url = el.dataset.url;
         if (!url) return;
+        if (songId < 0) {
+          applyStagedCover(url);
+          closeModal();
+          return;
+        }
         const dl = bridge.downloadCoverToDisk(songId, url);
         function onDl(dlResult: string): void {
           if (dlResult) {
@@ -1082,6 +1357,16 @@ function setupCoverArt(): void {
 
   browseBtn?.addEventListener('click', () => {
     if (_coverSongId == null) return;
+    if (_coverSongId < 0) {
+      const raw = bridge.pickCoverSource();
+      const done = (path: string): void => { if (path) applyStagedCover(path); };
+      if (raw && typeof (raw as unknown as Promise<unknown>).then === 'function') {
+        (raw as unknown as Promise<string>).then(done);
+      } else {
+        done(String(raw || ''));
+      }
+      return;
+    }
     const raw = bridge.pickCoverLocal(_coverSongId);
     function done(path: string): void {
       if (path) {
@@ -1105,6 +1390,11 @@ function setupCoverArt(): void {
     if (_coverSongId == null || !urlInput) return;
     const url = urlInput.value.trim();
     if (!url) return;
+    if (_coverSongId < 0) {
+      applyStagedCover(url);
+      urlInput.value = '';
+      return;
+    }
     const dl = bridge.downloadCoverToDisk(_coverSongId, url);
     function onDl(dlResult: string): void {
       if (dlResult) {
@@ -1133,6 +1423,10 @@ function setupCoverArt(): void {
 
   coverSaveBtn?.addEventListener('click', () => {
     if (_coverSongId == null || !_dbMeta) return;
+    if (_coverSongId < 0) {
+      showToast('External file - use Overwrite Cover to File');
+      return;
+    }
     const artPath = (_dbMeta as Record<string, unknown>).cover_art_path;
     if (!artPath) { showToast('No cover art to save'); return; }
     const raw = bridge.updateSong(JSON.stringify({ id: _coverSongId, cover_art_path: artPath }));
@@ -1157,14 +1451,26 @@ function setupCoverArt(): void {
         if (!coverPath) { showToast('No cover art to embed'); return; }
         if (isTracksTab()) {
           // Tracks tab - embed cover in the currently-selected track's file.
-          if (_coverSongId == null) return;
-          const raw = bridge.writeSongCoverToFile(_coverSongId, coverPath);
+          if (_coverSongId == null || !_dbMeta) return;
+          let raw: unknown;
+          if (_coverSongId < 0) {
+            const fields: Record<string, unknown> = {};
+            for (const field of FIELDS) {
+              if (_dbMeta[field] !== undefined) fields[field] = clampValue(field, _dbMeta[field]);
+            }
+            raw = bridge.writeFileMetadata(
+              String(_dbMeta.file_path || ""), JSON.stringify(fields), 'all', coverPath,
+            );
+          } else {
+            raw = bridge.writeSongCoverToFile(_coverSongId, coverPath);
+          }
           function done(ok: unknown): void {
             if (ok) {
               showToast('Cover embedded into file');
-              refreshFileTags();
+              if (_coverSongId != null && _coverSongId < 0) syncSavedData();
+              else refreshFileTags();
               // Also persist cover path to DB so it stays in sync
-              if (_coverSongId != null && coverPath) {
+              if (_coverSongId != null && _coverSongId >= 0 && coverPath) {
                 bridge.updateSong(JSON.stringify({ id: _coverSongId, cover_art_path: coverPath }));
                 document.dispatchEvent(new Event('library-songs-changed'));
               }
@@ -1474,6 +1780,18 @@ function setupMetadataSearch(): void {
       if (checkedFields.year) payload.year = parseInt(checkedFields.year, 10) || null;
       if (checkedFields.genres) payload.genre = checkedFields.genres;
       if (checkedFields.tags) payload.other_tags = checkedFields.tags;
+      if (_selectedId < 0) {
+        if (_dbMeta) {
+          for (const [k, v] of Object.entries(payload)) {
+            if (k !== 'id') (_dbMeta as Record<string, unknown>)[k] = v;
+          }
+          syncSavedData();
+          renderMetadataTable((_lastSelectedSong || _dbMeta) as Song);
+        }
+        showToast('Applied locally - overwrite file to save');
+        closeModal();
+        return;
+      }
       const raw = bridge.updateSong(JSON.stringify(payload));
       Promise.resolve(raw).then((ok: unknown) => {
         if (ok) {
@@ -1493,7 +1811,23 @@ function setupMetadataSearch(): void {
     }
   }
 
-  btn.addEventListener('click', openModal);
+  btn.addEventListener('click', () => {
+    if (isTracksTab()) {
+      if (_selectedId == null || !_dbMeta) {
+        showToast('Please load a file or choose one from your library first');
+        return;
+      }
+      openModal();
+      return;
+    }
+    void import('./metadata-editor-album.ts').then((m) => {
+      if (!m.getAlbumMetadataQuery()) {
+        showToast('Please select an album first');
+        return;
+      }
+      openModal();
+    });
+  });
   closeBtn?.addEventListener('click', closeModal);
   cancelBtn?.addEventListener('click', closeModal);
   nextBtn.addEventListener('click', goToFields);

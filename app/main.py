@@ -1,5 +1,6 @@
 """PyQt6 main window — wraps the HTML editor with native Auto-Time backend."""
 
+import json
 import os
 import sys
 import socket
@@ -45,9 +46,9 @@ if sys.platform == "linux":
     except Exception:
         pass
 
-from PyQt6.QtCore import Qt, QUrl, pyqtSlot, QTimer
+from PyQt6.QtCore import Qt, QUrl, pyqtSlot, QTimer, QObject, QEvent
 from PyQt6.QtWidgets import (
-    QApplication, QMainWindow,
+    QApplication, QMainWindow, QWidget,
 )
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
@@ -447,6 +448,100 @@ class _LyricsEditorPage(QWebEnginePage):
             open_with_default_app(url.toString())
 
 
+class _AriaWebView(QWebEngineView):
+    """Web view that captures native dropped file paths for the web UI.
+
+    Qt WebEngine exposes dropped File objects without their filesystem paths,
+    so the HTML5 drop event alone cannot tell the Metadata Editor which file
+    was dropped. Capture QUrls from the native event and hand them to JS.
+    """
+
+    def __init__(self, main_window):
+        super().__init__()
+        self._main_window = main_window
+
+    def dropEvent(self, event):
+        try:
+            paths = []
+            logger.info("[DBG Drop] _AriaWebView.dropEvent")
+            mime = event.mimeData()
+            if mime is not None and mime.hasUrls():
+                for url in mime.urls():
+                    if url.isLocalFile():
+                        path = url.toLocalFile()
+                        if path:
+                            paths.append(path)
+            if paths:
+                self._main_window.bridge.queue_native_drops(paths)
+                js = (
+                    "window.__ariaNativeDrop && window.__ariaNativeDrop("
+                    + json.dumps(paths)
+                    + ");"
+                )
+                QTimer.singleShot(
+                    0,
+                    lambda: self.page().runJavaScript(js),
+                )
+        except Exception as e:
+            logger.debug("[drop] native capture failed: %s", e)
+        super().dropEvent(event)
+
+
+class _WebDropFilter(QObject):
+    """Observe native drops delivered to WebEngine's internal render widget.
+
+    QWebEngineView itself often does not receive dropEvent — the renderer's
+    child widget does. An application event filter catches those events no
+    matter which child gets them, stores the local paths, then nudges JS.
+    """
+
+    def __init__(self, window):
+        super().__init__(window)
+        self._window = window
+
+    def eventFilter(self, obj, event):
+        try:
+            etype = event.type()
+            if etype not in (QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop):
+                return False
+            if not isinstance(obj, QWidget):
+                return False
+            view = self._window.web_view
+            focus = view.focusProxy() if hasattr(view, "focusProxy") else None
+            if not (obj is view or obj is focus or view.isAncestorOf(obj)):
+                return False
+            mime = event.mimeData() if hasattr(event, "mimeData") else None
+            if mime is None or not mime.hasUrls():
+                return False
+            if etype in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
+                try:
+                    event.acceptProposedAction()
+                except Exception:
+                    pass
+            urls = list(mime.urls())
+            logger.info(
+                "[DBG Drop] type=%s target=%s urls=%s",
+                int(etype), obj.__class__.__name__, [u.toString() for u in urls],
+            )
+            if etype == QEvent.Type.Drop:
+                paths = [u.toLocalFile() for u in urls if u.isLocalFile()]
+                logger.info("[DBG Drop] local paths=%s", paths)
+                if paths:
+                    self._window.bridge.queue_native_drops(paths)
+                    js = (
+                        "window.__ariaNativeDrop && window.__ariaNativeDrop("
+                        + json.dumps(paths)
+                        + ");"
+                    )
+                    QTimer.singleShot(
+                        0,
+                        lambda: view.page().runJavaScript(js),
+                    )
+        except Exception as e:
+            logger.info("[DBG Drop] event filter failed: %s", e)
+        return False
+
+
 class LyricsEditorWindow(QMainWindow):
     """Main application window hosting the HTML lyrics editor."""
     def __init__(self):
@@ -472,7 +567,9 @@ class LyricsEditorWindow(QMainWindow):
 
         # ── Web Engine ──
         self.web_profile = _build_web_profile(self)
-        self.web_view = QWebEngineView()
+        self.web_view = _AriaWebView(self)
+        self._drop_filter = _WebDropFilter(self)
+        QApplication.instance().installEventFilter(self._drop_filter)
         self.setCentralWidget(self.web_view)
 
         # ── Custom page (intercepts file chooser for audio paths) ──

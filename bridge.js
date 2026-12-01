@@ -1410,6 +1410,26 @@ export function pickCoverLocal(songId) {
     try { return window.bridge.pick_cover_local(songId); } catch (_) { return ''; }
 }
 
+export function writeFileMetadata(filePath, metaJson, mode = 'all', coverPath = '') {
+    if (!isReady()) return false;
+    try { return window.bridge.write_file_metadata(filePath, metaJson, mode, coverPath); } catch (_) { return false; }
+}
+
+export function stageCoverSource(source) {
+    if (!isReady()) return '';
+    try { return window.bridge.stage_cover_source(source); } catch (_) { return ''; }
+}
+
+export function pickCoverSource() {
+    if (!isReady()) return '';
+    try { return window.bridge.pick_cover_source(); } catch (_) { return ''; }
+}
+
+export function takeNativeDrops() {
+    if (!isReady()) return '[]';
+    try { return window.bridge.take_native_drops(); } catch (_) { return '[]'; }
+}
+
 export function updateAlbumMetadata(songId, fieldsJson) {
     if (!isReady()) return 0;
     try { return window.bridge.update_album_metadata(songId, fieldsJson); } catch (_) { return 0; }
