@@ -595,7 +595,7 @@ function renderQueue(state: QueueState): void {
 
     row.innerHTML = `
       <div class="lmp-cover lmp-cover-sm">
-        ${inHistory ? `<i class="fas fa-check lmp-cover-icon" style="font-size: calc(12px + var(--font-offset));"></i>` : (src ? `<img class="lmp-cover-img" src="${src}">` : `<i class="album-icon lmp-cover-icon"></i>`)}
+        ${src ? `<img class="lmp-cover-img" src="${src}">` : `<i class="album-icon lmp-cover-icon"></i>`}
         ${!isCurrent && !inHistory ? `<div class="lmp-cover-play"><i class="fas fa-play"></i></div>` : ""}
       </div>
       <div class="lmp-card-meta">

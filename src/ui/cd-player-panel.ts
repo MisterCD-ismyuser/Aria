@@ -121,6 +121,7 @@ function renderQueue(state: CdState): void {
 
   list.innerHTML = queue.map((track: any, index: number) => {
     const isCurrent = index === state.currentIndex;
+    const isHistory = index < state.currentIndex;
     const title = usingFiles ? String(track.title || "") : trackTitle(meta, track);
     const artist = usingFiles ? String(track.artist || "") : trackArtist(meta, track);
     const duration = Number(track.duration_ms) || 0;
@@ -129,12 +130,12 @@ function renderQueue(state: CdState): void {
       : (meta?.cover_url || state.currentTrack?.cover_url || "");
     const canDrag = (usingFiles || usingTracks) && queue.length > 1 && !isCurrent;
     return `
-      <div class="lmp-queue-card cdp-queue-card${isCurrent ? " lmp-current" : ""}" data-cdp-track="${index}"${canDrag ? ' draggable="true"' : ""}>
+      <div class="lmp-queue-card cdp-queue-card${isCurrent ? " lmp-current" : ""}${isHistory ? " lmp-history" : ""}" data-cdp-track="${index}"${canDrag ? ' draggable="true"' : ""}>
         <div class="lmp-cover lmp-cover-sm">
           ${coverUrl
             ? `<img class="lmp-cover-img" src="${esc(coverUrl)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="album-icon lmp-cover-icon" style="display:none;"></i>`
             : `<i class="album-icon lmp-cover-icon"></i>`}
-          ${!isCurrent ? `<div class="lmp-cover-play"><i class="fas fa-play"></i></div>` : ""}
+          ${!isCurrent && !isHistory ? `<div class="lmp-cover-play"><i class="fas fa-play"></i></div>` : ""}
         </div>
         <div class="lmp-card-meta">
           <div class="lmp-card-title">${esc(title)}</div>
