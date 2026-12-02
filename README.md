@@ -101,7 +101,7 @@ Everything Auto-Time needs installs automatically on first use, so there is noth
 - Book files and cover art in each book folder
 
 <p align="center">
-  <img src="screenshots/Aria-Audiobook.png" alt="Audiobook reader" width="100%">
+  <img src="screenshots/Aria-audiobook.png" alt="Audiobook reader" width="100%">
 </p>
 
 ### Internet radio
