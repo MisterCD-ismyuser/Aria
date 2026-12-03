@@ -63,7 +63,7 @@ let _cdLyricsPos = 0;
 let _cdLyricsDur = 0;
 let _cdLyricsTrackKey = '';
 let _cdLyricsTrack: any = null;
-let _lyricsSource: 'editor' | 'sidecar' | 'local' | 'online' | 'none' = 'none';
+let _lyricsSource: 'editor' | 'sidecar' | 'online' | 'none' = 'none';
 let _lyricsLines: any[] = [];
 let _lyricsFormat = 'lrc';
 let _lyricsLoadToken = 0;
@@ -97,11 +97,13 @@ function currentDurationMs(): number {
   return _cdLyricsMode ? _cdLyricsDur : (getPlayerState().track?.durationMs || 0);
 }
 
-// Tiny pop on main words: each main word's 0.12s pop (scale 1 -> 1.03 -> 1,
-// peak at 50%) is started half the animation before the word's start so the
-// largest size (1.03) lands exactly on the word's timing, then it settles back.
-// Fired once per word; cleared on seek-back and on lyrics reload.
+// Word motion effects: Pop (scale pulse) and Bump (vertical speed-bump) are
+// started shortly before each word's start and fire once per word. Cleared on
+// seek-back and on lyrics reload.
 const POP_LEAD_MS = 60;
+// Bump peaks at 50% of its 0.295s animation, so start it ~148ms early to put
+// the top of the wave on the word's timing. Keep in sync with styles.css.
+const BUMP_LEAD_MS = 148;
 let _popFired = new Set<string>();
 let _lastPopLive = -1;
 
@@ -110,8 +112,8 @@ let _lastPopLive = -1;
 let _wordPopMain = 'instant';
 let _wordPopBg = 'instant';
 let _bgDimShrink = true;
-let _wordPopEnabled = false;   // main words play the pulse
-let _bgPopLikeMain = false;    // bg words behave like main (dim/shrink off + bg pop)
+let _wordPopEnabled = false;   // main words play Pop/Bump
+let _bgPopLikeMain = false;    // bg words play Pop (dim/shrink off) or Bump
 
 // ── Lyrics scroll modes (Instant / Slide / Constant) ──
 let _scrollMode: 'instant' | 'slide' | 'constant' = 'instant';
@@ -223,8 +225,8 @@ function syncWordPopSettings(): void {
   _wordPopMain = config.get('word_pop_main', 'instant') as string;
   _wordPopBg = config.get('word_pop_bg', 'instant') as string;
   _bgDimShrink = config.get('bg_dim_shrink', true) as boolean;
-  _wordPopEnabled = _wordPopMain === 'pop';
-  _bgPopLikeMain = _wordPopBg === 'pop' && !_bgDimShrink;
+  _wordPopEnabled = _wordPopMain === 'pop' || _wordPopMain === 'bump';
+  _bgPopLikeMain = (_wordPopBg === 'pop' && !_bgDimShrink) || _wordPopBg === 'bump';
 
   // Main words: grow instantly to 1.03 and stay while highlighted, or drop
   // the bold emphasis entirely when set to none.
@@ -245,9 +247,11 @@ function syncWordPopSettings(): void {
   root.style.setProperty('--bg-active-scale', activeScale);
   root.style.setProperty('--bg-grow-duration', growDur);
 
-  // Clear lingering pop classes and re-seed so words fire from here on.
-  _bodyEl?.querySelectorAll<HTMLElement>('.lyrics-word-pop').forEach((el) => el.classList.remove('lyrics-word-pop'));
-  _vizOverlayEl?.querySelectorAll<HTMLElement>('.viz-word-pop').forEach((el) => el.classList.remove('viz-word-pop'));
+  // Clear lingering motion classes and re-seed so words fire from here on.
+  _bodyEl?.querySelectorAll<HTMLElement>('.lyrics-word-pop, .lyrics-word-bump')
+    .forEach((el) => el.classList.remove('lyrics-word-pop', 'lyrics-word-bump'));
+  _vizOverlayEl?.querySelectorAll<HTMLElement>('.viz-word-pop, .viz-word-bump')
+    .forEach((el) => el.classList.remove('viz-word-pop', 'viz-word-bump'));
   _popFired.clear();
   resetPopFired(_livePosMs);
 }
@@ -256,9 +260,9 @@ function fireWordPops(live: number): void {
   if (!_wordPopEnabled && !_bgPopLikeMain) return;
   const lines = getActiveLines();
   if (!lines.length) return;
-  const scopes: Array<{ scope: HTMLElement | null; lineSel: string; wordCls: string; popCls: string }> = [
-    { scope: _bodyEl, lineSel: '.lyrics-line', wordCls: 'lyrics-word', popCls: 'lyrics-word-pop' },
-    { scope: _vizOverlayEl, lineSel: '.viz-line', wordCls: 'viz-word', popCls: 'viz-word-pop' },
+  const scopes: Array<{ scope: HTMLElement | null; lineSel: string; wordCls: string; popCls: string; bumpCls: string }> = [
+    { scope: _bodyEl, lineSel: '.lyrics-line', wordCls: 'lyrics-word', popCls: 'lyrics-word-pop', bumpCls: 'lyrics-word-bump' },
+    { scope: _vizOverlayEl, lineSel: '.viz-line', wordCls: 'viz-word', popCls: 'viz-word-pop', bumpCls: 'viz-word-bump' },
   ];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -270,8 +274,11 @@ function fireWordPops(live: number): void {
       // behave like main (bg pop + dim/shrink off).
       const isBg = w.role === 'x-bg';
       if (isBg ? !_bgPopLikeMain : !_wordPopEnabled) continue;
+      const mode = isBg ? _wordPopBg : _wordPopMain;
+      if (mode !== 'pop' && mode !== 'bump') continue;
       const start = w.startMs || 0;
-      if (live < start - POP_LEAD_MS) continue;
+      const lead = mode === 'bump' ? BUMP_LEAD_MS : POP_LEAD_MS;
+      if (live < start - lead) continue;
       const key = i + ':' + wi;
       if (_popFired.has(key)) continue;
       _popFired.add(key);
@@ -282,7 +289,8 @@ function fireWordPops(live: number): void {
         if (!lineEl) continue;
         const spans = lineEl.querySelectorAll<HTMLElement>('.' + s.wordCls);
         const span = spans[wi];
-        if (span && !span.classList.contains(s.popCls)) span.classList.add(s.popCls);
+        const cls = mode === 'bump' ? s.bumpCls : s.popCls;
+        if (span && !span.classList.contains(cls)) span.classList.add(cls);
       }
     }
   }
@@ -300,7 +308,10 @@ function resetPopFired(live: number): void {
       const w = words[wi];
       const isBg = w.role === 'x-bg';
       if (isBg ? !_bgPopLikeMain : !_wordPopEnabled) continue;
-      if ((w.startMs || 0) < live - POP_LEAD_MS) _popFired.add(i + ':' + wi);
+      const mode = isBg ? _wordPopBg : _wordPopMain;
+      if (mode !== 'pop' && mode !== 'bump') continue;
+      const lead = mode === 'bump' ? BUMP_LEAD_MS : POP_LEAD_MS;
+      if ((w.startMs || 0) < live - lead) _popFired.add(i + ':' + wi);
     }
   }
 }
@@ -373,8 +384,10 @@ function fillRafLoop(): void {
   // re-seed words still behind the new position (no burst for already-sung
   // words).
   if (_lastPopLive >= 0 && live < _lastPopLive - 500) {
-    _bodyEl?.querySelectorAll<HTMLElement>('.lyrics-word-pop').forEach((el) => el.classList.remove('lyrics-word-pop'));
-    _vizOverlayEl?.querySelectorAll<HTMLElement>('.viz-word-pop').forEach((el) => el.classList.remove('viz-word-pop'));
+    _bodyEl?.querySelectorAll<HTMLElement>('.lyrics-word-pop, .lyrics-word-bump')
+      .forEach((el) => el.classList.remove('lyrics-word-pop', 'lyrics-word-bump'));
+    _vizOverlayEl?.querySelectorAll<HTMLElement>('.viz-word-pop, .viz-word-bump')
+      .forEach((el) => el.classList.remove('viz-word-pop', 'viz-word-bump'));
     resetPopFired(live);
   }
   _lastPopLive = live;
@@ -1043,14 +1056,14 @@ function buildLyricsMenu(panel: HTMLElement, anchor: HTMLElement): void {
   });
   menu.appendChild(toggle);
 
-  // Re-lookup online lyrics: clears this song's online cache + last-source
-  // choice, then reloads so the next lookup is fresh.
+  // Refresh lyrics: drop cached online/legacy local data, re-read sidecars
+  // from disk, and perform a fresh online lookup.
   const currentTrack = getPlayerState().track;
   if (currentTrack?.id) {
     const relookup = document.createElement('div');
     relookup.className = 'lyrics-menu-item';
     relookup.style.cssText = itemStyle;
-    relookup.innerHTML = `<i class="fas fa-rotate" style="${iconStyle}"></i>Re-lookup Online Lyrics`;
+    relookup.innerHTML = `<i class="fas fa-rotate" style="${iconStyle}"></i>Refresh Lyrics`;
     relookup.addEventListener('click', (e) => {
       e.stopPropagation();
       hideLyricsMenu();
@@ -1058,6 +1071,7 @@ function buildLyricsMenu(panel: HTMLElement, anchor: HTMLElement): void {
       if (!track?.id) return;
       (async () => {
         await bridgeClearLyricsCache(track.id, 'online');
+        await bridgeClearLyricsCache(track.id, 'local');
         await bridgeSetLastSource(track.id, '');
         await loadLyricsForCurrentTrack(track);
       })();
@@ -1772,7 +1786,7 @@ function attachResize(handle: HTMLElement): void {
 // ── Internal: Rendering ──────────────────────────────────────────────
 
 // Detect the lyrics format from a filename extension or by sniffing the content.
-// Used for sidecar files (any supported ext) and DB-cached lyrics (content sniffing).
+// Used for sidecar files and online lyrics (content sniffing).
 export function detectLyricsFormat(content: string, extHint?: string): string {
   const ext = (extHint || '').toLowerCase();
   if (['lrc', 'srt', 'vtt', 'ttml', 'txt', 'json', 'lyricsfile', 'srv1', 'srv2', 'srv3', 'audacity'].includes(ext)) {
@@ -2040,24 +2054,6 @@ async function loadLyricsForCurrentTrack(track: any): Promise<void> {
     }
   } catch (_) {}
 
-  // Local cache (the most recently chosen local file).
-  if (track.id) {
-    try {
-      const { content: cached, format: cachedFmt } = await bridgeGetLyrics(track.id, 'local');
-      if (token !== _lyricsLoadToken) return;
-      if (cached && cached.length > 0) {
-        let fmt = cachedFmt || detectLyricsFormat(cached);
-        let lines = parseContent(cached, fmt) || [];
-        let timed = lines.length > 0;
-        if (!lines.length) {
-          const txt = parseContent(cached, 'txt') || [];
-          if (txt.length) { fmt = 'txt'; lines = txt; timed = false; }
-        }
-        sources.push({ key: 'cached', label: 'cached', format: fmt, lines, timed, content: cached });
-      }
-    } catch (_) {}
-  }
-
   // Online: use the cached online result if present, otherwise a fresh lookup.
   if (track.id) {
     try {
@@ -2103,8 +2099,8 @@ async function loadLyricsForCurrentTrack(track: any): Promise<void> {
   }
 
   // Auto-pick: restore user's last selection if still available, otherwise
-  // the local cache wins when it has timing; otherwise a timed sidecar,
-  // then any cached/sidecar text, then online.
+  // prefer local sidecar files (ARL > TTML > LRC > rest — the Python
+  // listLyricsFiles extension order already yields ARL first), then online.
   const pick = (pred: (s: LyricsSource) => boolean) => sources.find(pred);
   let chosen: LyricsSource | null = null;
 
@@ -2119,14 +2115,8 @@ async function loadLyricsForCurrentTrack(track: any): Promise<void> {
   }
 
   if (!chosen) {
-    // Priority: the cached source (the format the user last had for this
-    // song) wins, then local sidecar files (ARL > TTML > LRC > rest — the
-    // Python listLyricsFiles extension order already yields ARL first), then
-    // online. ARL priority is thus *within* the local group, not over cache.
     chosen =
-      pick(s => s.key === 'cached' && s.timed) ||
       pick(s => s.timed && s.key.startsWith('file:')) ||
-      pick(s => s.key === 'cached') ||
       pick(s => s.key.startsWith('file:')) ||
       pick(s => s.key === 'online') || null;
   }
@@ -2146,10 +2136,7 @@ async function loadLyricsForCurrentTrack(track: any): Promise<void> {
       // opening the editor.
       _lyricsSource = 'editor';
     } else {
-      _lyricsSource = chosen.key.startsWith('file:')
-        ? 'sidecar'
-        : (chosen.key === 'cached' ? 'local' : 'online');
-      // Cache the chosen source so the cache mirrors whatever is shown.
+      _lyricsSource = chosen.key.startsWith('file:') ? 'sidecar' : 'online';
       cacheActiveSource();
     }
   } else {
@@ -2164,14 +2151,15 @@ async function loadLyricsForCurrentTrack(track: any): Promise<void> {
   ensureTranslation();
 }
 
-// Write the active source's content into the DB cache so it always mirrors
-// whichever source is currently shown (auto-picked or chosen from the dropdown).
+// Remember the active source. Online lyrics are also cached in the DB; local
+// sidecar files are already the source of truth and are never duplicated.
 function cacheActiveSource(): void {
   const trackId = getPlayerState().track?.id;
   const src = _lyricsSources.find(s => s.key === _activeSourceKey);
   if (!trackId || !src || !src.content) return;
-  if (src.key === 'cached') return; // it IS the cache - no-op
-  bridgeSaveLyrics(trackId, src.content, src.key.startsWith('file:') ? 'local' : 'online', src.format);
+  if (src.key === 'online') {
+    bridgeSaveLyrics(trackId, src.content, 'online', src.format);
+  }
   bridgeSetLastSource(trackId, _activeSourceKey);
 }
 
@@ -2181,9 +2169,7 @@ function selectLyricsSource(key: string): void {
   _activeSourceKey = key;
   _lyricsLines = src.lines;
   _lyricsFormat = src.format;
-  _lyricsSource = src.key.startsWith('file:')
-    ? 'sidecar'
-    : (src.key === 'cached' ? 'local' : 'online');
+  _lyricsSource = src.key.startsWith('file:') ? 'sidecar' : 'online';
   cacheActiveSource();
   renderContent();
 }
@@ -2267,7 +2253,6 @@ function renderContent(): void {
     } else {
       if (_lyricsSource === 'editor') sourceEl.textContent = 'editor';
       else if (_lyricsSource === 'sidecar') sourceEl.textContent = 'local';
-      else if (_lyricsSource === 'local') sourceEl.textContent = 'cached';
       else if (_lyricsSource === 'online') sourceEl.textContent = 'online';
       else sourceEl.textContent = '';
       sourceEl.classList.remove('lyrics-source-btn');

@@ -15,7 +15,7 @@ librosa>=0.10
 
 # Vocal separation (Roformer via audio-separator)
 # NOTE: audio-separator pins beartype<0.19 but needs 0.20+ at runtime.
-# Installed separately in install.sh (step 1) with --no-deps to avoid pin conflicts.
+# Installed separately in scripts/install.sh (step 1) with --no-deps to avoid pin conflicts.
 onnxruntime>=1.16
 
 # ASR: Qwen3

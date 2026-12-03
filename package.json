@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "umask 000 && vite build",
     "preview": "vite preview",
-    "test": "bash check.sh"
+    "test": "bash scripts/check.sh"
   },
   "keywords": [
     "music",

@@ -448,6 +448,21 @@ export function moveCdFileInQueue(fromIndex: number, toIndex: number): void {
   notify();
 }
 
+export function removeCdFileFromQueue(index: number): void {
+  const files = state.fileQueue;
+  if (index < 0 || index >= files.length || index === state.currentIndex) return;
+  const next = [...files];
+  next.splice(index, 1);
+  const currentIndex = index < state.currentIndex ? state.currentIndex - 1 : state.currentIndex;
+  state = {
+    ...state,
+    fileQueue: next,
+    fileQueueActive: next.length > 0,
+    currentIndex: Math.max(0, currentIndex),
+  };
+  notify();
+}
+
 export function clearCdFileQueue(): void {
   state = { ...state, fileQueue: [], fileQueueActive: false };
   notify();
@@ -458,6 +473,21 @@ export function setCdTrackQueue(tracks: CdTrack[]): void {
     ...state,
     trackQueue: Array.isArray(tracks) ? tracks.filter((track) => track && track.number > 0) : [],
     trackQueueActive: Array.isArray(tracks) && tracks.length > 0,
+  };
+  notify();
+}
+
+export function removeCdTrackFromQueue(index: number): void {
+  const tracks = state.trackQueue;
+  if (index < 0 || index >= tracks.length || index === state.currentIndex) return;
+  const next = [...tracks];
+  next.splice(index, 1);
+  const currentIndex = index < state.currentIndex ? state.currentIndex - 1 : state.currentIndex;
+  state = {
+    ...state,
+    trackQueue: next,
+    trackQueueActive: next.length > 0,
+    currentIndex: Math.max(0, currentIndex),
   };
   notify();
 }

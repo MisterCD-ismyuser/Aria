@@ -1,7 +1,7 @@
 #!/bin/bash
 # One-time setup of the Aria AppImage build environment (Ubuntu/Debian).
 #
-# Installs everything build_appimage.sh needs EXCEPT the standalone Python
+# Installs everything scripts/build_appimage.sh needs EXCEPT the standalone Python
 # (that's downloaded by the build script itself) and the project source.
 #
 # Run as root or with sudo:
@@ -81,4 +81,4 @@ fi
 
 echo ""
 echo "Build environment ready. Now run:"
-echo "  ./build_appimage.sh"
+echo "  ./scripts/build_appimage.sh"

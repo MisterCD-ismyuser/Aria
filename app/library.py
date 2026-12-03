@@ -1254,45 +1254,19 @@ def delete_translation_sidecar(audio_path: str) -> bool:
         return False
 
 
-def scan_local_lyrics() -> dict:
-    """Scan all songs for local lyrics files and cache them in the DB.
-    Returns stats: {scanned: int, found: int, skipped: int}"""
-    songs = get_all_songs()
-    found = 0
-    skipped = 0
-    # TTML is a richer format — check it first so it wins.
-    exts = ['.ttml', '.lrc', '.srt', '.vtt', '.txt', '.lyricsfile', '.srv1', '.srv2', '.srv3']
-    for song in songs:
-        song_id = song.get('id')
-        file_path = song.get('file_path', '')
-        if not song_id or not file_path:
-            continue
-        existing_content, _ = get_lyrics(song_id)
-        if existing_content:
-            skipped += 1
-            continue
-        p = Path(file_path)
-        if not p.is_file():
-            continue
-        base = p.stem
-        for ext in exts:
-            candidate = p.parent / (base + ext)
-            if candidate.is_file():
-                try:
-                    content = candidate.read_text(encoding='utf-8', errors='ignore')
-                    if content.strip():
-                        fmt = ext.lstrip('.')
-                        update_lyrics(song_id, content, 'local', fmt)
-                        found += 1
-                except Exception:
-                    pass
-                break
-    return {'scanned': len(songs), 'found': found, 'skipped': skipped}
+_LYRICS_SIDECAR_EXTS = (
+    '.ttml', '.lrc', '.srt', '.vtt', '.txt', '.lyricsfile',
+    '.srv1', '.srv2', '.srv3', '.audacity', '.json',
+)
+_LYRICS_EXPORT_EXTS = {
+    'lrc': 'lrc', 'srt': 'srt', 'vtt': 'vtt', 'ttml': 'ttml',
+    'json': 'json', 'srv1': 'srv1', 'srv2': 'srv2', 'srv3': 'srv3',
+    'lyricsfile': 'lyricsfile', 'txt': 'txt', 'audacity': 'txt',
+}
 
 
 def _looks_like_timed_lyrics(content: str) -> bool:
-    """True when content looks like timestamped lyrics (LRC/SRT/VTT/TTML/JSON).
-    Used to avoid writing plain text (no timestamps) as a .lrc sidecar."""
+    """True when content looks like timestamped lyrics (LRC/SRT/VTT/TTML/JSON)."""
     if not content:
         return False
     head = content[:500].lstrip()
@@ -1302,63 +1276,66 @@ def _looks_like_timed_lyrics(content: str) -> bool:
     )
 
 
+def _lyrics_export_ext(fmt: str, content: str) -> str:
+    """Pick a sidecar extension for cached online lyrics."""
+    fmt = (fmt or '').strip().lower()
+    fmt = {
+        'lrc_enhanced': 'lrc', 'vtt_karaoke': 'vtt',
+        'ttml_karaoke': 'ttml', 'srv3_karaoke': 'srv3',
+        'audacity_karaoke': 'audacity', 'json3': 'json',
+    }.get(fmt, fmt)
+    return _LYRICS_EXPORT_EXTS.get(fmt) or ('lrc' if _looks_like_timed_lyrics(content) else 'txt')
+
+
 def export_cached_lyrics() -> dict:
-    """Export cached lyrics to .lrc files alongside music files.
-    Only exports for songs that don't already have a local lyrics file.
-    Returns stats: {total: int, exported: int, skipped: int}"""
+    """Export cached ONLINE lyrics to sidecar files next to songs that do not
+    already have a local lyrics file. Never overwrites existing sidecars.
+    Returns stats: {total: int, exported: int, skipped: int}."""
     conn = _connect()
     try:
         rows = conn.execute(
-            "SELECT l.song_id, l.content_local, s.file_path FROM lyrics l "
-            "JOIN songs s ON l.song_id = s.id"
+            "SELECT l.song_id, l.content_online, l.online_format, s.file_path "
+            "FROM lyrics l JOIN songs s ON l.song_id = s.id "
+            "WHERE l.content_online != ''"
         ).fetchall()
     finally:
         conn.close()
 
     exported = 0
     skipped = 0
-    exts = ['.lrc', '.srt', '.vtt', '.txt', '.ttml', '.lyricsfile', '.srv1', '.srv2', '.srv3']
     for row in rows:
         file_path = row['file_path']
-        content = row['content_local']
+        content = row['content_online']
         if not file_path or not content:
-            continue
-        # Never write plain (timestamp-less) text as a .lrc sidecar.
-        if not _looks_like_timed_lyrics(content):
-            skipped += 1
             continue
         p = Path(file_path)
         if not p.is_file():
             continue
         base = p.stem
-        # Check if a local lyrics file already exists
-        has_local = any((p.parent / (base + ext)).is_file() for ext in exts)
-        if has_local:
+        if any((p.parent / (base + ext)).is_file() for ext in _LYRICS_SIDECAR_EXTS):
             skipped += 1
             continue
-        # Write the cached lyrics as an .lrc file
-        out_path = p.parent / (base + '.lrc')
+        ext = _lyrics_export_ext(row['online_format'] or '', content)
+        out_path = p.parent / f"{base}.{ext}"
         try:
             out_path.write_text(content, encoding='utf-8')
             exported += 1
         except Exception:
-            pass
+            skipped += 1
     return {'total': len(rows), 'exported': exported, 'skipped': skipped}
 
 
 def count_unexported_lyrics() -> int:
-    """Count songs with a LOCAL cache that don't have a local lyrics file yet."""
+    """Count songs with cached ONLINE lyrics and no local lyrics sidecar."""
     conn = _connect()
     try:
         rows = conn.execute(
-            "SELECT l.song_id, s.file_path FROM lyrics l "
-            "JOIN songs s ON l.song_id = s.id "
-            "WHERE l.content_local != ''"
+            "SELECT s.file_path FROM lyrics l JOIN songs s ON l.song_id = s.id "
+            "WHERE l.content_online != ''"
         ).fetchall()
     finally:
         conn.close()
 
-    exts = ['.lrc', '.srt', '.vtt', '.txt', '.ttml', '.lyricsfile', '.srv1', '.srv2', '.srv3']
     count = 0
     for row in rows:
         file_path = row['file_path']
@@ -1368,7 +1345,7 @@ def count_unexported_lyrics() -> int:
         if not p.is_file():
             continue
         base = p.stem
-        if not any((p.parent / (base + ext)).is_file() for ext in exts):
+        if not any((p.parent / (base + ext)).is_file() for ext in _LYRICS_SIDECAR_EXTS):
             count += 1
     return count
 

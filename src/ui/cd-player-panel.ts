@@ -11,7 +11,7 @@ import {
   type CdMetadata,
   type CdState,
 } from "../player/cd-store.js";
-import { addCdFilesToQueue, addCdTracksToQueue, playCdFile, playCdQueueIndex, reorderCdFileQueue, reorderCdTrackQueue, watchCdBridge } from "../player/cd-actions.js";
+import { addCdFilesToQueue, addCdTracksToQueue, playCdFile, playCdQueueIndex, removeCdFileQueueIndex, removeCdTrackQueueIndex, reorderCdFileQueue, reorderCdTrackQueue, watchCdBridge } from "../player/cd-actions.js";
 import { applyScrollbar } from "./scrollbar.js";
 import { fmt } from "../player/controls/shared-bar.js";
 import { isLyricsVisible, setLyricsVisible } from "./lyrics-overlay.ts";
@@ -25,6 +25,8 @@ let _lastListKey = "";
 let _lastScrollKey = "";
 let _dragFrom = -1;
 let _dragTo = -1;
+let _dragDropped = false;
+let _dragLeftQueue = false;
 
 const TEMPLATE = `
   <div class="lmp-current-card cdp-library-card">
@@ -238,6 +240,7 @@ function render(state: CdState): void {
 }
 
 function bind(panel: HTMLElement): void {
+  const queueList = document.getElementById("cdp-queue-list");
   const clearDrag = () => {
     document.querySelectorAll<HTMLElement>(".cdp-queue-card.drag-over, .cdp-queue-card.lmp-dragging")
       .forEach((el) => el.classList.remove("drag-over", "lmp-dragging"));
@@ -280,6 +283,8 @@ function bind(panel: HTMLElement): void {
     if (!row || row.classList.contains("lmp-current")) return;
     _dragFrom = Number(row.dataset.cdpTrack);
     _dragTo = -1;
+    _dragDropped = false;
+    _dragLeftQueue = false;
     row.classList.add("lmp-dragging");
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = "move";
@@ -301,6 +306,7 @@ function bind(panel: HTMLElement): void {
       return;
     }
     if (_dragFrom < 0) return;
+    _dragLeftQueue = !queueList || !queueList.contains(event.target as Node);
     const state = getCdState();
     if (!state.fileQueueActive && !state.trackQueueActive) return;
     const target = event.target as HTMLElement;
@@ -316,11 +322,13 @@ function bind(panel: HTMLElement): void {
 
   panel.addEventListener("dragleave", (event) => {
     if (!panel.contains(event.relatedTarget as Node)) {
+      if (_dragFrom >= 0) _dragLeftQueue = true;
       panel.classList.remove("cd-queue-drop");
     }
   });
 
   panel.addEventListener("drop", (event) => {
+    _dragDropped = true;
     const external = externalDrag();
     if (external) {
       event.preventDefault();
@@ -342,9 +350,18 @@ function bind(panel: HTMLElement): void {
   });
 
   panel.addEventListener("dragend", () => {
+    const from = _dragFrom;
+    const dropped = _dragDropped;
+    const leftQueue = _dragLeftQueue;
     clearDrag();
     _dragFrom = -1;
     _dragTo = -1;
+    _dragDropped = false;
+    _dragLeftQueue = false;
+    if (from < 0 || dropped || !leftQueue) return;
+    const state = getCdState();
+    if (state.fileQueueActive) removeCdFileQueueIndex(from);
+    else if (state.trackQueueActive) removeCdTrackQueueIndex(from);
   });
 }
 

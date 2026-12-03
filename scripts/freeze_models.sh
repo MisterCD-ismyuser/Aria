@@ -2,15 +2,15 @@
 # Mirror Aria's Auto-Time models under the app's Hugging Face account (Option A).
 # See packaging/freeze_models.py. Run once after `hf auth login`.
 #
-#   ./freeze_models.sh --dry-run      # show what would be uploaded
-#   ./freeze_models.sh                # mirror repos + upload the RoFormer file
-#   ./freeze_models.sh --force        # re-upload repos that are already mirrored
+#   ./scripts/freeze_models.sh --dry-run      # show what would be uploaded
+#   ./scripts/freeze_models.sh                # mirror repos + upload the RoFormer file
+#   ./scripts/freeze_models.sh --force        # re-upload repos that are already mirrored
 #
 # Downloads use the standard HF cache (~/.cache/huggingface/hub) and resume
 # after interruption; no second staging copy is made. Repos already fully
 # mirrored are skipped.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 # Fail fast on a dead connection instead of hanging; rerun to resume.
 export HF_HUB_DOWNLOAD_TIMEOUT="${HF_HUB_DOWNLOAD_TIMEOUT:-60}"

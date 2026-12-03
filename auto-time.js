@@ -1,5 +1,4 @@
 import { $ } from './db.js'
-import { THEME_KEY, CUSTOM_THEME_KEY } from './theme.js'
 import { autoFillWords, joinLyricWords, exportAs } from './parser.js'
 import { clampWordOverlaps, sanitizeLines } from './tools.js'
 import { S, pushHistory } from './state.js'
@@ -659,7 +658,7 @@ export function _updateRunButton() {
                 } else {
                     $('auto-time-start').innerHTML = '<i class="fas fa-download"></i> Download & Run';
                 }
-            } catch (e) {
+            } catch {
                 $('auto-time-start').innerHTML = '<i class="fas fa-download"></i> Download & Run';
             }
         });
@@ -1084,7 +1083,7 @@ export async function startAutoTime() {
 }
 window.startAutoTime = startAutoTime;
 
-function saveDebugFiles(label) {
+function saveDebugFiles() {
     // Dump original lines + raw transcript before applying (Auto-Time tuning;
     // enabled via config 'debug_auto_time': true). Writes to ~/.cache/Aria/debug/.
     if (!bridge.isReady()) return;
@@ -1119,7 +1118,7 @@ function saveDebugResult() {
 export async function applyWhisperReplace() {
     if (!S.pendingWhisperResult) return;
     const chunks = S.pendingWhisperResult;
-    if (config.get('debug_auto_time') === true) saveDebugFiles('replace');
+    if (config.get('debug_auto_time') === true) saveDebugFiles();
     const newLines = [];
     let currentLineWords = [];
     let wordId = 1, lineId = 0;
@@ -1135,7 +1134,7 @@ export async function applyWhisperReplace() {
         });
         currentLineWords = [];
     }
-    chunks.forEach((chunk, i) => {
+    chunks.forEach((chunk) => {
         const text = chunk.text.trim();
         if (!text) return;
         const startMs = Math.round(chunk.timestamp[0] * 1000);
@@ -1286,13 +1285,12 @@ export async function applyWhisperAlign() {
     }
 
     // Reject matches that would rearrange word order within a line
-    let prevLineId = null, prevMatchedStart = -1, wordIdxInLine = 0;
+    let prevLineId = null, prevMatchedStart = -1;
     for (let idx = 0; idx < n; idx++) {
         const ew = existingWords[idx];
         if (ew.origLineId !== prevLineId) {
             prevLineId = ew.origLineId;
             prevMatchedStart = lineStartMap[ew.origLineId] || 0;
-            wordIdxInLine = 0;
         }
         if (aligned[idx]) {
             if (aligned[idx].startMs < prevMatchedStart) {
@@ -1304,7 +1302,6 @@ export async function applyWhisperAlign() {
             // Unmatched - advance reference so later matches can't jump before this word
             prevMatchedStart += 200; // assume ~200ms per word
         }
-        wordIdxInLine++;
     }
 
     // Apply timestamps to matched words

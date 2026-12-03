@@ -4,7 +4,7 @@ Auto-Time's Auto-Time stack (torch + NeMo + demucs + ...) is heavy, and resolvin
 with pip used to break every time PyTorch changed which wheels/indexes exist
 (e.g. `torch==2.6.0` is absent from most ROCm indexes -> "No matching
 distribution found"). Instead of resolving at install time we ship FROZEN
-site-packages trees — one per GPU class — built by build_auto_time_venvs.sh and
+site-packages trees — one per GPU class — built by scripts/build_auto_time_venvs.sh and
 hosted on Hugging Face, and just download the matching one.
 
 Artifacts (public repo, see HF_REPO):

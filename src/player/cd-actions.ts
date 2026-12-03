@@ -18,6 +18,8 @@ import {
   clearCdTrackQueue,
   moveCdFileInQueue,
   moveCdTrackInQueue,
+  removeCdFileFromQueue,
+  removeCdTrackFromQueue,
   setCdError,
   setCdFileQueue,
   setCdLoading,
@@ -241,6 +243,26 @@ export function reorderCdTrackQueue(fromIndex: number, toIndex: number): void {
   if (fromIndex < 0 || fromIndex >= state.trackQueue.length) return;
   if (toIndex < 0 || toIndex >= state.trackQueue.length) return;
   moveCdTrackInQueue(fromIndex, toIndex);
+  const next = getCdState();
+  if (bridge.isReady()) {
+    bridge.reorderCdTracks(JSON.stringify(next.trackQueue), next.currentIndex);
+  }
+}
+
+/** Remove a non-current item from the mounted-file queue and keep Python's
+ *  playback order in sync. */
+export function removeCdFileQueueIndex(index: number): void {
+  removeCdFileFromQueue(index);
+  const next = getCdState();
+  if (bridge.isReady()) {
+    bridge.reorderCdFiles(JSON.stringify(next.fileQueue), next.currentIndex);
+  }
+}
+
+/** Remove a non-current item from the CD track queue and keep Python's
+ *  playback order in sync. */
+export function removeCdTrackQueueIndex(index: number): void {
+  removeCdTrackFromQueue(index);
   const next = getCdState();
   if (bridge.isReady()) {
     bridge.reorderCdTracks(JSON.stringify(next.trackQueue), next.currentIndex);

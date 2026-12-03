@@ -1,6 +1,6 @@
 import { $ } from './db.js'
 import { S, pushHistory, pushModalHistory, modalUndo, modalRedo, undo, redo, saveSession } from './state.js'
-import { getBindings, matchesCombo, formatCombo } from './keybindings.js'
+import { getBindings, formatCombo } from './keybindings.js'
 import * as bridge from './bridge.js'
 import * as config from './config.js'
 import { detectBgRoles, syncBgRoles, tokenizeText, joinLyricWords } from './parser.js'
@@ -379,7 +379,7 @@ $('et-apply').onclick = async () => {
             const totalDur = matched.reduce((sum, m) => sum + m.duration, 0);
             let cursor = lineStart;
 
-            resultWords = matched.map((m, i) => {
+            resultWords = matched.map((m) => {
                 const dur = (totalDur > 0) ? (m.duration / totalDur) * totalSpan : totalSpan / matched.length;
                 const word = carryFx(m, {
                     id: m.id,
@@ -1152,7 +1152,7 @@ $('replace-warning-confirm').onclick = async () => {
 $('auto-time-align').onclick = async () => { const {applyWhisperAlign}=await import('./auto-time.js');applyWhisperAlign(); };
 
 // ── Selection Logic ──
-$('check-all-lines').onclick = (e) => {
+$('check-all-lines').onclick = () => {
     const cbs = document.querySelectorAll('.line-checkbox');
     const checkedCount = document.querySelectorAll('.line-checkbox:checked').length;
     const nextState = checkedCount === 0;
