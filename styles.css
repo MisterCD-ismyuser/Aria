@@ -3279,6 +3279,26 @@ body.fullscreen-mode #fullscreen-btn-wrap {
     100% { transform: scale(1); }
 }
 
+/* Bump: a smooth wave that eases out of rest, tapers at the top, then
+   eases back down into rest. No fixed-speed slide and no hard stop. */
+.lyrics-word-bump,
+.viz-word-bump {
+    animation: lyrics-word-bump 0.295s linear !important;
+}
+@keyframes lyrics-word-bump {
+    0% {
+        transform: translateY(0);
+        animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+    }
+    50% {
+        transform: translateY(-0.28em);
+        animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+    }
+    100% {
+        transform: translateY(0);
+    }
+}
+
 /* Fill-style highlight (lyrics panel): same sweep effect as the viz overlay. */
 .lyrics-word-fill,
 .lyrics-word-bg-fill {

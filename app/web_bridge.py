@@ -38,7 +38,7 @@ from app.library import (
     probe_file_tags, update_album_metadata, get_album_song_count, get_album_songs,
     get_artists, get_albums_by_artist, get_all_albums, get_album_metadata, get_album_artist_count,
     get_artist_mbid, store_artist_mbid, get_top_songs_by_artist,
-    get_lyrics, update_lyrics, scan_local_lyrics, export_cached_lyrics, count_unexported_lyrics,
+    get_lyrics, update_lyrics, export_cached_lyrics, count_unexported_lyrics,
     create_playlist, get_playlists, rename_playlist, delete_playlist, reorder_playlists,
     set_playlist_color,
     get_playlist_songs, add_song_to_playlist, remove_song_from_playlist,
@@ -3744,17 +3744,8 @@ class WebBridge(QObject):
             print(f"[Bridge] save_lyrics_translation failed: {e}")
 
     @pyqtSlot(result=str)
-    def scan_lyrics(self):
-        """Scan all songs for local lyrics files and cache them in the DB."""
-        try:
-            return json.dumps(scan_local_lyrics())
-        except Exception as e:
-            print(f"[Library] scan_lyrics failed: {e}")
-            return '{"scanned":0,"found":0,"skipped":0}'
-
-    @pyqtSlot(result=str)
     def export_lyrics(self):
-        """Export cached lyrics to .lrc files alongside music files."""
+        """Export cached online lyrics to sidecar files alongside music files."""
         try:
             return json.dumps(export_cached_lyrics())
         except Exception as e:

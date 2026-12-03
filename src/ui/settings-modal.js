@@ -47,32 +47,12 @@ if ($('settings-close')) $('settings-close').onclick = () => $('settings-modal')
 closeOnOutsideClick($('settings-modal'), () => { $('settings-modal').style.display = 'none'; });
 if ($('settings-manage-models')) $('settings-manage-models').onclick = () => { $('settings-modal').style.display = 'none'; showManageModelsModal(); };
 
-// ── Scan Local Lyrics ──
-if ($('settings-scan-lyrics')) $('settings-scan-lyrics').onclick = async () => {
-    const btn = $('settings-scan-lyrics');
-    const titleEl = btn.querySelector('div > div:first-child');
-    btn.style.opacity = '0.5';
-    btn.style.pointerEvents = 'none';
-    titleEl.textContent = 'Scanning...';
-    try {
-        const raw = bridge.scanLyrics();
-        const json = (raw && typeof raw.then === 'function') ? await raw : raw;
-        const result = JSON.parse(json || '{}');
-        titleEl.textContent = `Found ${result.found || 0} lyrics files (${result.skipped || 0} already cached)`;
-    } catch (_) {
-        titleEl.textContent = 'Scan failed';
-    }
-    setTimeout(() => {
-        titleEl.textContent = 'Manual Lyrics Scan';
-        btn.style.opacity = '';
-        btn.style.pointerEvents = '';
-    }, 3000);
-};
-
-// ── Export Cached Lyrics ──
+// ── Export Online Lyrics ──
 if ($('settings-export-lyrics')) $('settings-export-lyrics').onclick = async () => {
     const btn = $('settings-export-lyrics');
     const titleEl = btn.querySelector('div > div:first-child');
+    const descEl = btn.querySelector('div > div:last-child');
+    const originalDesc = descEl ? descEl.textContent : '';
     btn.style.opacity = '0.5';
     btn.style.pointerEvents = 'none';
     titleEl.textContent = 'Exporting...';
@@ -85,13 +65,15 @@ if ($('settings-export-lyrics')) $('settings-export-lyrics').onclick = async () 
         titleEl.textContent = 'Export failed';
     }
     setTimeout(() => {
-        titleEl.textContent = 'Export Cached Lyrics';
+        titleEl.textContent = 'Export Online Lyrics to Files';
+        if (descEl && originalDesc) descEl.textContent = originalDesc;
         btn.style.opacity = '';
         btn.style.pointerEvents = '';
+        updateExportLyricsCount();
     }, 3000);
 };
 
-// ── Export Cached Lyrics count ──
+// ── Export Online Lyrics count ──
 function updateExportLyricsCount() {
     const btn = $('settings-export-lyrics');
     if (!btn) return;
@@ -99,9 +81,9 @@ function updateExportLyricsCount() {
     if (!descEl) return;
     const count = bridge.countUnexportedLyrics();
     if (count > 0) {
-        descEl.textContent = `${count} cached lyrics ready to export - creates .lrc files only where none exist`;
+        descEl.textContent = `${count} cached online lyrics ready to export - writes sidecar files only where none exist`;
     } else {
-        descEl.textContent = 'All cached lyrics already have local files - nothing to export';
+        descEl.textContent = 'All cached online lyrics already have local files - nothing to export';
     }
 }
 document.addEventListener('open-settings', updateExportLyricsCount);
@@ -219,8 +201,8 @@ const WORD_POP_KEYS = {
     bg: 'word_pop_bg',
 };
 const WORD_POP_IDS = {
-    main: { pop: 'word-pop-main-pop', instant: 'word-pop-main-instant', none: 'word-pop-main-none' },
-    bg: { pop: 'word-pop-bg-pop', instant: 'word-pop-bg-instant', none: 'word-pop-bg-none' },
+    main: { pop: 'word-pop-main-pop', bump: 'word-pop-main-bump', instant: 'word-pop-main-instant', none: 'word-pop-main-none' },
+    bg: { pop: 'word-pop-bg-pop', bump: 'word-pop-bg-bump', instant: 'word-pop-bg-instant', none: 'word-pop-bg-none' },
 };
 
 const setWordPop = (key, val) => {
@@ -244,6 +226,7 @@ const populateWordPop = () => {
 for (const [type, ids] of Object.entries(WORD_POP_IDS)) {
     const key = WORD_POP_KEYS[type];
     if ($(ids.pop)) $(ids.pop).onclick = () => setWordPop(key, 'pop');
+    if ($(ids.bump)) $(ids.bump).onclick = () => setWordPop(key, 'bump');
     if ($(ids.instant)) $(ids.instant).onclick = () => setWordPop(key, 'instant');
     if ($(ids.none)) $(ids.none).onclick = () => setWordPop(key, 'none');
 }

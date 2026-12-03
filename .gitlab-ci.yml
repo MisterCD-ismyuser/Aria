@@ -11,7 +11,7 @@ checks:
     - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3
     - npm ci
   script:
-    - PYTHON_BIN=python3 ./check.sh
+    - PYTHON_BIN=python3 ./scripts/check.sh
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_TAG'
@@ -26,7 +26,7 @@ build-appimage:
   before_script:
     - bash scripts/setup_build_env.sh
   script:
-    - ./build_appimage.sh
+    - ./scripts/build_appimage.sh
   artifacts:
     name: "Aria-$CI_COMMIT_TAG"
     paths:

@@ -2,11 +2,13 @@
 # Project checks: syntax, lint, frontend build, Python compile, and unit tests.
 set -u
 
-V8_DIR="$(cd "$(dirname "$0")" && pwd)"
+V8_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$V8_DIR"
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 PY_CACHE="${TMPDIR:-/tmp}/aria-check-pycache"
+# Reduce this by at least 10 each release as unused-variable warnings are fixed.
+ESLINT_MAX_WARNINGS="${ESLINT_MAX_WARNINGS:-63}"
 ERRORS=0
 
 fail() {
@@ -69,13 +71,14 @@ else
 fi
 
 echo ""
-echo "=== ESLint (root + src JS) ==="
+echo "=== ESLint (root + src JS; warning budget: $ESLINT_MAX_WARNINGS) ==="
 if npx --no-install eslint "*.js" "src/**/*.js" \
     --ignore-pattern eslint.config.js --ignore-pattern package.json \
-    --ignore-pattern node_modules --ignore-pattern dist; then
+    --ignore-pattern node_modules --ignore-pattern dist \
+    --max-warnings "$ESLINT_MAX_WARNINGS"; then
     echo "  OK: ESLint"
 else
-    fail "ESLint errors"
+    fail "ESLint errors or warning budget exceeded"
 fi
 
 echo ""

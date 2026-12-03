@@ -3,7 +3,7 @@
 # Handles the audio-separator/beartype conflict automatically.
 set -e
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$SCRIPT_DIR"
 
 # Find a working Python — bundled standalone first, then pyenv, then system.
@@ -41,7 +41,7 @@ source venv/bin/activate
 # Use the public PyPI index, ignore the user's pip config/env, and don't reuse
 # pip's cache. A local mirror or a stale cached wheel can serve a rebuilt file
 # whose hash no longer matches a lock/constraint (e.g. xxhash). If you need a
-# mirror, run: ARIA_PIP_INDEX=https://your.mirror/simple ./install.sh
+# mirror, run: ARIA_PIP_INDEX=https://your.mirror/simple ./scripts/install.sh
 PIP_INDEX="${ARIA_PIP_INDEX:-https://pypi.org/simple}"
 PIP_CMD=(pip --isolated install --no-cache-dir --index-url "$PIP_INDEX")
 

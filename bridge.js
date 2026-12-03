@@ -904,7 +904,7 @@ export function setSongExcludeSmartDj(songId, exclude) {
     window.bridge.set_song_exclude_smart_dj(songId, !!exclude);
 }
 
-export async function getLyrics(songId, source = 'local') {
+export async function getLyrics(songId, source = 'online') {
     if (!isReady()) return { content: '', format: '' };
     try {
         const raw = window.bridge.get_lyrics(String(songId == null ? '' : songId), source);
@@ -936,7 +936,7 @@ export async function getLastSource(songId) {
 
 export function setLastSource(songId, key) {
     if (!isReady()) return;
-    window.bridge.set_last_source(songId, key);
+    return window.bridge.set_last_source(songId, key);
 }
 
 export async function clearLyricsCache(songId, source = 'online') {
@@ -990,11 +990,6 @@ export function setLyricsTranslationVisible(songId, visible) {
 export function setAllLyricsTranslationVisible(visible) {
     if (!isReady()) return;
     window.bridge.set_all_lyrics_translation_visible(String(visible ? 1 : 0));
-}
-
-export function scanLyrics() {
-    if (!isReady()) return '{}';
-    return window.bridge.scan_lyrics();
 }
 
 export function exportLyrics() {

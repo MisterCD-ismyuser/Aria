@@ -39,8 +39,8 @@
 #  not installed by this build script itself.)
 #
 # Usage:
-#   ./build_appimage.sh
-#   GLIBC_FLOOR=2.43 ./build_appimage.sh   # local-only test build on a newer box
+#   ./scripts/build_appimage.sh
+#   GLIBC_FLOOR=2.43 ./scripts/build_appimage.sh   # local-only test build on a newer box
 #
 # Overridable env vars:
 #   PYTHON            - build interpreter (default: the downloaded standalone)
@@ -60,7 +60,8 @@ set -euo pipefail
 # through a shared folder.
 umask 000
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$SELF_DIR/.." && pwd)"
 cd "$SCRIPT_DIR"
 
 # ── Stay responsive (important on a modest VM) ───────────────────────
@@ -70,7 +71,7 @@ cd "$SCRIPT_DIR"
 # build). Re-exec once, inheriting args. Override with ARIA_BUILD_NICED=off.
 if [ "${ARIA_BUILD_NICED:-1}" != "off" ] && [ -z "${ARIA_BUILD_IS_NICED:-}" ]; then
     export ARIA_BUILD_IS_NICED=1
-    _SELF="$SCRIPT_DIR/$(basename -- "$0")"
+    _SELF="$SELF_DIR/$(basename -- "$0")"
     if command -v ionice >/dev/null 2>&1; then
         exec nice -n 10 ionice -c 2 bash "$_SELF" "$@"
     else

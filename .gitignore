@@ -25,12 +25,8 @@ venv*/
 .env.*
 
 # Editor / OS
-.DS_Store
-Thumbs.db
-.idea/
-.vscode/
-*.swp
 .Trash-*/
+*.kate-swp
 
 # Local assistant/project instructions
 AGENTS.md
@@ -40,3 +36,6 @@ AGENTS.md
 *.old
 *.orig
 *.rej
+
+# Local scripts
+scripts/copy_to_build_folder.sh

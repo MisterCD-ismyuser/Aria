@@ -1513,19 +1513,12 @@ setTimeout(function(){
                         <div style="font-size: calc(16px + var(--font-offset)); font-weight:600; color:var(--text-main); margin-bottom:12px;">General</div>
                     </div>
                     <div style="background:var(--bg-panel); padding:14px; border-radius:8px; border:1px solid var(--border); margin-bottom:20px;">
-                        <div class="theme-section-label"><i class="fas fa-search"></i> Lyrics Cache</div>
-                        <button class="btn" id="settings-scan-lyrics" style="width:100%; text-align:left; padding:12px 16px; height:auto; min-height:auto; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:flex-start; gap:10px;">
-                            <i class="fas fa-sync" style="color:var(--accent);"></i>
-                            <div>
-                                <div style="font-weight:600; font-size: calc(14px + var(--font-offset));">Manual Lyrics Scan</div>
-                                <div style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted); margin-top:2px; white-space:normal;">Scans all music files for local lyrics files (.lrc, .srt, etc.) and adds them to the database cache. Lyrics are also cached automatically when played or edited.</div>
-                            </div>
-                        </button>
-                        <button class="btn" id="settings-export-lyrics" style="width:100%; text-align:left; padding:12px 16px; height:auto; min-height:auto; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:flex-start; gap:10px; margin-top:8px;">
+                        <div class="theme-section-label"><i class="fas fa-globe"></i> Online Lyrics</div>
+                        <button class="btn" id="settings-export-lyrics" style="width:100%; text-align:left; padding:12px 16px; height:auto; min-height:auto; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:flex-start; gap:10px;">
                             <i class="fas fa-file-export" style="color:var(--accent);"></i>
                             <div>
-                                <div style="font-weight:600; font-size: calc(14px + var(--font-offset));">Export Cached Lyrics</div>
-                                <div style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted); margin-top:2px; white-space:normal;">Exports cached lyrics from the database as .lrc files alongside your music files. Only creates files where none exist - never overwrites.</div>
+                                <div style="font-weight:600; font-size: calc(14px + var(--font-offset));">Export Online Lyrics to Files</div>
+                                <div style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted); margin-top:2px; white-space:normal;">Saves cached online lyrics as sidecar files (.lrc, .srt, .txt, etc.) next to songs that don't already have a local lyrics file. Never overwrites existing files.</div>
                             </div>
                         </button>
                     </div>
@@ -1550,12 +1543,14 @@ setTimeout(function(){
                         <div class="settings-segmented" style="margin-top:6px;">
                             <button class="btn active" id="word-pop-main-instant" title="Words grow instantly and stay while highlighted"><i class="fas fa-bolt"></i> Instant</button>
                             <button class="btn" id="word-pop-main-pop" title="Words pop and settle as they're sung"><i class="fas fa-expand"></i> Pop</button>
+                            <button class="btn" id="word-pop-main-bump" title="Words rise and settle like they went over a speed bump"><i class="fas fa-arrow-up"></i> Bump</button>
                             <button class="btn" id="word-pop-main-none" title="No size change on highlight"><i class="fas fa-ban"></i> None</button>
                         </div>
                         <div style="font-size: calc(11px + var(--font-offset)); color:var(--text-main); font-weight:600; margin-top:12px;">Background Vocals</div>
                         <div class="settings-segmented" style="margin-top:6px;">
                             <button class="btn active" id="word-pop-bg-instant" title="Bg vocals grow instantly and stay while highlighted"><i class="fas fa-bolt"></i> Instant</button>
                             <button class="btn" id="word-pop-bg-pop" title="Bg vocals pop and settle as they're sung"><i class="fas fa-expand"></i> Pop</button>
+                            <button class="btn" id="word-pop-bg-bump" title="Bg vocals rise and settle like they went over a speed bump"><i class="fas fa-arrow-up"></i> Bump</button>
                             <button class="btn" id="word-pop-bg-none" title="No size change on highlight"><i class="fas fa-ban"></i> None</button>
                         </div>
                         <div style="display:flex; align-items:center; gap:8px; margin-top:10px; padding:8px 12px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; font-size: calc(14px + var(--font-offset)); color:var(--text-main);">

@@ -5,11 +5,11 @@
 # Produces dist-at/aria-at-<variant>-r<N>.tar.zst + dist-at/manifest.json.
 #
 # Usage:
-#   ./build_auto_time_venvs.sh            # all (cpu, cuda12, cuda128, rocm, xpu)
-#   ./build_auto_time_venvs.sh cpu rocm   # subset
+#   ./scripts/build_auto_time_venvs.sh            # all (cpu, cuda12, cuda128, rocm, xpu)
+#   ./scripts/build_auto_time_venvs.sh cpu rocm   # subset
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$SCRIPT_DIR"
 
 PY="${PYTHON:-python3.12}"

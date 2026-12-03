@@ -21,6 +21,7 @@ let _unsubQueue: (() => void) | null = null;
 let _dragFrom = -1;
 let _dragTo = -1;
 let _dragDropped = false;
+let _dragLeftHost = false;
 let _lastCurrentIdx = -1;
 
 /** Normalize artist name for comparison - mirrors Python _normalize_artist_key */
@@ -66,6 +67,7 @@ export function mountLibraryMini(): void {
   // element boundary (dragenter fires before dragover bubbles up).
   const onHostDragEnterOver = (e: DragEvent) => {
     e.preventDefault();
+    _dragLeftHost = false;
     host.classList.add('drag-over-container');
     // Set dropEffect to match the source's effectAllowed. External drags
     // (cards/tracks) use effectAllowed='copy'; internal queue reorder uses
@@ -103,6 +105,7 @@ export function mountLibraryMini(): void {
   // pointer has truly left the host subtree entirely.
   host.addEventListener('dragleave', (e) => {
     if (!host.contains(e.relatedTarget as Node)) {
+      _dragLeftHost = true;
       host.classList.remove('drag-over-container');
       document.querySelectorAll('.lmp-queue-card.drag-over').forEach(el => el.classList.remove('drag-over'));
     }
@@ -693,13 +696,14 @@ function renderQueue(state: QueueState): void {
       row.addEventListener("dragstart", (e) => {
         _dragFrom = parseInt(row.dataset.index!);
         _dragDropped = false;
+        _dragLeftHost = false;
         row.classList.add("lmp-dragging");
         e.dataTransfer!.effectAllowed = "move";
       });
       row.addEventListener("dragend", () => {
         row.classList.remove("lmp-dragging");
         document.querySelectorAll(".lmp-queue-card.drag-over").forEach(el => el.classList.remove("drag-over"));
-        if (_dragFrom >= 0 && !_dragDropped) {
+        if (_dragFrom >= 0 && !_dragDropped && _dragLeftHost) {
           removeAt(_dragFrom);
         } else if (_dragFrom >= 0 && _dragTo >= 0 && _dragFrom !== _dragTo) {
           move(_dragFrom, _dragTo);
@@ -707,6 +711,7 @@ function renderQueue(state: QueueState): void {
         _dragFrom = -1;
         _dragTo = -1;
         _dragDropped = false;
+        _dragLeftHost = false;
       });
       // Shared drop-target gate for each row, bound to both dragenter and
       // dragover so entering the row (or any of its child elements) registers

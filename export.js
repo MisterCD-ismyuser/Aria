@@ -3,7 +3,7 @@ import { $ } from './db.js';
 import { exportAs, downloadFile } from './parser.js';
 import { S, saveSession, markClean } from './state.js';
 import { getState as getPlayerState } from './src/player-store.js';
-import { saveFileToPath, saveLyrics, findLyricsForAudioAsync, saveLyricsTranslation, clearLyricsTranslation } from './bridge.js';
+import { saveFileToPath, setLastSource, findLyricsForAudioAsync, saveLyricsTranslation, clearLyricsTranslation } from './bridge.js';
 import * as config from './config.js';
 import { checkOverlaps, showOverlapWarning } from './tools.js';
 
@@ -216,10 +216,10 @@ async function continueSave() {
         ? resolveConcreteFormat('ttml')
         : resolveConcreteFormat(baseFormat);
 
-    doSaveToAudioDir(format, existingPath);
+    await doSaveToAudioDir(format, existingPath);
 }
 
-function doSaveToAudioDir(format, existingPath) {
+async function doSaveToAudioDir(format, existingPath) {
     const audioPath = getPlayerState().track?.path;
     if (!audioPath) {
         showToast("Load an audio file first to save lyrics alongside it");
@@ -255,10 +255,10 @@ function doSaveToAudioDir(format, existingPath) {
     markClean();
     showToast("Saved to " + outPath);
 
-    // Also save to lyrics DB cache
+    // The sidecar is the local source of truth; remember it for the next load.
     const songId = getPlayerState().track?.id;
     if (songId) {
-        saveLyrics(songId, content, 'local');
+        await setLastSource(songId, 'file:' + outPath);
     }
     // Save line translations (DB cache + sidecar). Lines with the translation
     // toggle off are excluded (their cached translation is cleared).

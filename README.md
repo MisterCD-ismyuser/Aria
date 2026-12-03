@@ -190,7 +190,7 @@ Aria's desktop app ships as a self-contained AppImage. To build it yourself:
 2. **Build the AppImage**:
 
    ```bash
-   ./build_appimage.sh
+   ./scripts/build_appimage.sh
    ```
 
    This builds the Vite frontend, freezes the Python core with PyInstaller, and assembles the AppImage.

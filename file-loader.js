@@ -1,8 +1,8 @@
 
-import { $, saveFileToDB, getFileFromDB, clearDB } from './db.js';
+import { $, saveFileToDB } from './db.js';
 import { S, pushHistory, markClean } from './state.js';
-import { handleLyricsFile, showLRCLibModal } from './import-export.js';
-import { saveConfig, DEMUCS_MODEL_URL, DEMUCS_CHUNK, DEMUCS_SR } from './auto-time.js';
+import { showLRCLibModal } from './import-export.js';
+import { DEMUCS_MODEL_URL, DEMUCS_CHUNK, DEMUCS_SR } from './auto-time.js';
 import * as playerService from './src/player/service.ts';
 import { decodeAudioForWaveform, loadLyricsFromPath } from './init.js';
 import * as bridge from './bridge.js';
