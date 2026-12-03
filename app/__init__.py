@@ -5,5 +5,5 @@
 #   - Qt's app version: main.py -> setApplicationVersion(__version__)
 #   - About page:       web_bridge.get_app_version() -> bridge.getAppVersion()
 #   - package.json:     synced from here by build_appimage.sh
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 USER_AGENT = f"Aria/{__version__}"

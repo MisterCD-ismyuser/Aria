@@ -1,6 +1,6 @@
 {
   "name": "aria-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A local-first music and audiobook library, player, and word-level lyrics studio for Linux.",
   "main": "parser.js",
   "scripts": {
