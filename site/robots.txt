@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mistercd-linux.gitlab.io/Aria/sitemap.xml
