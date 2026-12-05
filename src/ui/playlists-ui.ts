@@ -57,12 +57,16 @@ function ensureDragIndicator(): HTMLElement {
 export function mountPlaylists(): void {
     const section = document.getElementById('section-playlists');
     if (!section) return;
-    if (_subView === 'detail' && _currentPlaylistId != null) {
-        renderDetail(_currentPlaylistId);
-    } else {
-        _subView = 'grid';
-        renderGrid(section);
-    }
+    const start = () => {
+        if (_subView === 'detail' && _currentPlaylistId != null) {
+            renderDetail(_currentPlaylistId);
+        } else {
+            _subView = 'grid';
+            renderGrid(section);
+        }
+    };
+    if (bridge.isReady()) start();
+    else document.addEventListener('bridge-ready', start, { once: true });
     document.addEventListener('library-songs-changed', () => {
         if (_subView === 'grid') renderGrid(section);
         else if (_subView === 'detail' && _currentPlaylistId != null) renderDetail(_currentPlaylistId);
@@ -83,6 +87,7 @@ export function resetPlaylistsToGrid(): void {
 // ── Grid (main page) ──
 
 async function renderGrid(section: HTMLElement): Promise<void> {
+    if (!bridge.isReady()) return;
     _subView = 'grid';
     _currentPlaylistId = null;
     clearSelection();
@@ -289,6 +294,7 @@ function bindCardDnD(grid: HTMLElement): void {
 // ── Detail ──
 
 async function renderDetail(id: number): Promise<void> {
+    if (!bridge.isReady()) return;
     _subView = 'detail';
     _currentPlaylistId = id;
     clearSelection();

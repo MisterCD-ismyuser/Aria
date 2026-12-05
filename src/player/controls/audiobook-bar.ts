@@ -9,6 +9,7 @@ import { subscribeAudiobook, getAudiobookState, getChapterPosition, setAudiobook
 import { togglePlayPause, seekChapter, setSpeed, stopAudiobook, setAudiobookVolume, toggleAudiobookMute } from "../audiobook-queue-actions.ts";
 import { fillVolumeSlider, fmt, mountSpeedDropdown, SpeedDropdownHandle } from "./shared-bar.js";
 import { volumeIconSvg, volumeTier } from "./volume-icons.js";
+import { localUrl } from "../../ui/shared.js";
 
 let _unsub: (() => void) | null = null;
 let _mounted = false;
@@ -94,7 +95,7 @@ function onAudiobookChange(s: any): void {
     const coverImg = host.querySelector<HTMLImageElement>(".-gpb-cover-img");
     if (coverImg && coverPh) {
         if (s.bookCover) {
-            const src = s.bookCover.startsWith("/") ? "/local" + encodeURI(s.bookCover) : "/local/" + encodeURI(s.bookCover);
+            const src = localUrl(s.bookCover);
             coverImg.src = src;
             coverImg.style.display = "";
             coverPh.style.display = "none";

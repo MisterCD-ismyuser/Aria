@@ -443,7 +443,7 @@ function updateCoverForAlbum(album: string): void {
     if (img) {
       const artPath = (_albumDbMeta?.cover_art_path as string) || '';
       if (artPath && artPath !== 'not-found') {
-        const src = artPath.startsWith('/') ? '/local' + encodeURI(artPath) : '/local/' + encodeURI(artPath);
+        const src = localUrl(artPath);
         img.src = src;
         img.style.display = '';
         if (placeholder) placeholder.style.display = 'none';

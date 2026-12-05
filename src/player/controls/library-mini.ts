@@ -13,7 +13,7 @@ import { showContextMenu } from "../../ui/context-menu.js";
 import { buildContextMenuItems } from "../../ui/album-detail.js";
 import { mkQueueItem, playItem, startSmartDjAction } from "../queue-actions.ts";
 import { setCustomPanelContent, clearCustomPanelContent, isCustomMode } from "../../ui/lyrics-overlay.js";
-import { escHtml } from "../../ui/shared.js";
+import { escHtml, localUrl } from "../../ui/shared.js";
 
 let mounted = false;
 let _unsubStore: (() => void) | null = null;
@@ -540,7 +540,7 @@ function renderCurrent(s: ReturnType<typeof getState>): void {
 
   if (t) {
     if (t.artPath && t.artPath !== 'not-found') {
-      const src = t.artPath.startsWith("/") ? "/local" + encodeURI(t.artPath) : "/local/" + encodeURI(t.artPath);
+      const src = localUrl(t.artPath);
       img.src = src;
       img.style.display = "";
       card.querySelector<HTMLElement>(".lmp-cover-icon")!.style.display = "none";
@@ -597,7 +597,7 @@ function renderQueue(state: QueueState): void {
     const isCurrent = i === state.currentIndex;
     const inHistory = i < state.currentIndex;
     const src = item.cover_art_path && item.cover_art_path !== 'not-found'
-      ? (item.cover_art_path.startsWith("/") ? "/local" + encodeURI(item.cover_art_path) : "/local/" + encodeURI(item.cover_art_path))
+      ? localUrl(item.cover_art_path)
       : "";
 
     const row = document.createElement("div");

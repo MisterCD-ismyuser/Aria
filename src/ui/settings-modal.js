@@ -1,6 +1,7 @@
 import { $ } from '../../db.js';
 import { applyScrollbar } from './scrollbar.js';
 import { renderPresets, applyTheme, setCustomThemeVar, CUSTOM_VAR_KEYS, savePreset, getPresets } from '../../theme.js';
+import { applyQuickCustomTheme } from './quick-theme.ts';
 import { showManageModelsModal, saveConfig, AUTO_TIME_MODEL_KEY, AUTO_TIME_LANG_KEY } from '../../auto-time.js';
 import { getBindings, saveBindings, resetBindings, ACTION_LABELS, ACTION_CATEGORIES, CATEGORY_LABELS, COMPATIBLE_GROUPS, formatCombo } from '../../keybindings.js';
 import * as config from '../../config.js';
@@ -438,10 +439,29 @@ if ($('reset-confirm-ok')) $('reset-confirm-ok').onclick = () => {
 document.querySelectorAll('.theme-swatch').forEach(el => {
     el.addEventListener('click', () => applyTheme(el.dataset.theme));
 });
+const quickBg = document.getElementById('custom-bg-dark');
+const quickAccent = document.getElementById('custom-accent');
+const applyQuickTheme = () => {
+    if (quickBg && quickAccent) applyQuickCustomTheme(quickBg.value, quickAccent.value);
+};
+if (quickBg) quickBg.addEventListener('input', applyQuickTheme);
+if (quickAccent) quickAccent.addEventListener('input', applyQuickTheme);
 CUSTOM_VAR_KEYS.forEach(k => {
+    if (k === '--bg-dark' || k === '--accent') return;
     const input = document.getElementById('custom-' + k.replace('--', ''));
     if (input) input.addEventListener('input', () => setCustomThemeVar(k, input.value));
 });
+const advancedToggle = document.getElementById('custom-theme-advanced-toggle');
+const advancedPanel = document.getElementById('custom-theme-advanced');
+if (advancedToggle && advancedPanel) {
+    advancedToggle.addEventListener('click', () => {
+        const open = advancedPanel.style.display === 'none' || !advancedPanel.style.display;
+        advancedPanel.style.display = open ? 'block' : 'none';
+        advancedToggle.innerHTML = open
+            ? '<i class="fas fa-sliders" style="margin-right:4px;"></i> Hide advanced colors'
+            : '<i class="fas fa-sliders" style="margin-right:4px;"></i> Advanced colors';
+    });
+}
 const shadowToggle = document.getElementById('custom-text-shadow');
 if (shadowToggle) {
     shadowToggle.addEventListener('change', () => {

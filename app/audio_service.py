@@ -33,6 +33,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from app.mpv_process import MpvProcess
 from app import playback_positions
+from app import ram_prefetch
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +89,7 @@ class AudioService(QObject):
         self._track_duration_ms: int = 0
         self._position_ms: int = 0
         self._editor_track = False
+        self._editor_path: Optional[str] = None
         self._volume: float = 0.5         # 0.0–1.0
         self._speed: float = 1.0
 
@@ -196,13 +198,19 @@ class AudioService(QObject):
             return
 
         path = str(Path(file_path).resolve()) if file_path else file_path
+        # Warm the page cache so mpv and the visualizer both read from RAM.
+        # Music only: audiobook files can be very large.
+        if not self._is_audiobook_path(path):
+            ram_prefetch.prefetch(path)
         self._track_path = path
         self._track_title = Path(path).name
         self._track_ended = False
         self._position_ms = 0
         self._track_duration_ms = 0
         self._set_state("loading")
-        self._editor_track = editor_mode
+        if editor_mode:
+            self._editor_track = True
+            self._editor_path = path
         self._emit_track_loaded(path, self._track_title, 0, resume_ms=0)
 
         # Determine seek position: chapter_start_ms >= 0 means explicitly set
@@ -251,9 +259,18 @@ class AudioService(QObject):
         if auto_play:
             self.play()
 
-    def set_editor_mode(self, enabled: bool) -> None:
-        """Set/clear the editor mode flag. Called by JS via WebBridge."""
+    def set_editor_mode(self, enabled: bool, file_path: str = "") -> None:
+        """Set/clear the editor mode flag. Called by JS via WebBridge.
+
+        ``file_path`` registers which track the lyrics editor has open, so
+        end-of-track can tell the edited song apart from other queue items.
+        """
         self._editor_track = bool(enabled)
+        if enabled:
+            if file_path:
+                self._editor_path = str(Path(file_path).resolve())
+        else:
+            self._editor_path = None
 
     def preload_standby(self, file_path: str) -> None:
         """Pre-load a track into the standby instance asynchronously.
@@ -269,6 +286,10 @@ class AudioService(QObject):
             self._standby_path_queued = str(Path(file_path).resolve())
             return
         path = str(Path(file_path).resolve())
+        # Warm the next track into RAM while the current one plays, so a
+        # backup-induced disk stall can't hurt the transition or the visualizer.
+        if not self._is_audiobook_path(path):
+            ram_prefetch.prefetch(path)
         self._standby_path_pending = path
         # Pause BEFORE loading: a very short file can otherwise reach EOF
         # before the trailing pause command is processed, leaving a dead
@@ -865,9 +886,16 @@ class AudioService(QObject):
                 self._active.set_property("volume", int(self._volume * math.sqrt(progress) * 100))
 
     def _handle_end_of_track(self) -> None:
-        if self._editor_track:
-            self._active.command("loadfile", self._track_path, "replace", wait=False)
-            self._active.set_property("pause", True)
+        # On the lyrics editor page, the song being edited must stop at the
+        # end and rewind to 0 instead of advancing the queue. Only apply this
+        # to the editor's own track: a different queue song may still finish
+        # normally while the editor page is open.
+        if (self._editor_track and self._editor_path
+                and self._track_path == self._editor_path):
+            # Reload paused at the start and re-apply volume/speed/EQ (mpv
+            # resets those per file). Leaves the editor track ready to replay
+            # without touching the queue.
+            self._reload_track_for_replay(False)
             return
         if self._repeat_mode == "song":
             self._active.command("loadfile", self._track_path, "replace", wait=False)

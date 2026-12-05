@@ -10,6 +10,7 @@ import { showContextMenu } from './src/ui/context-menu.js';
 import { buildContextMenuItems, buildMultiSongContextMenu } from './src/ui/album-detail.js';
 import { renderHeaderHTML, renderRowCellsHTML, renderExpandedHTML, getVisibleColumns, getColumnDef, getColumnEntries, setColumnVisible, saveColumnEntries } from './src/ui/tracks-columns.ts';
 import { playNow } from './src/player/queue-actions.ts';
+import { localUrl } from './src/ui/shared.js';
 
 let _songs = [];
 let _loaded = false;
@@ -149,6 +150,7 @@ function getFilteredSorted() {
 
 export async function loadTracks() {
     const started = performance.now();
+    if (!bridge.isReady()) return;
     if (_loaded) {
         const renderStart = performance.now();
         renderTracks();
@@ -466,7 +468,7 @@ function renderCompact() {
 // ── Build a card element for detailed mode ──
 function buildCard(song) {
     const coverSrc = song.cover_art_path && song.cover_art_path !== 'not-found'
-        ? (song.cover_art_path.startsWith('/') ? '/local' + encodeURI(song.cover_art_path) : '/local/' + encodeURI(song.cover_art_path))
+        ? localUrl(song.cover_art_path)
         : '';
     const genre = song.genre || '';
     const year = song.year || '';
@@ -1130,7 +1132,10 @@ function escHtml(s) {
 // ── Init ──
 
 export function initTracks() {
-    if (_initialized) return;
+    if (_initialized) {
+        if (bridge.isReady()) loadTracks();
+        return;
+    }
     const started = performance.now();
     _viewMode = config.get('tracks_view_mode', 'detailed');
     initSorting();

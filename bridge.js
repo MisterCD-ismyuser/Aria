@@ -1570,9 +1570,9 @@ export function getCpuCount() {
     return window.bridge.get_cpu_count();
 }
 
-export function setEditorMode(enabled) {
+export function setEditorMode(enabled, filePath = "") {
     if (!isReady()) return;
-    window.bridge.set_editor_mode(!!enabled);
+    window.bridge.set_editor_mode(!!enabled, filePath || "");
 }
 
 export function pause() {

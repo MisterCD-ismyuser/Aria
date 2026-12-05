@@ -7,6 +7,7 @@ import { updateEditHighlighter, startEditSync } from './editing.js';
 import { detectBgRoles, lineMainStartMs } from './parser.js';
 import * as bridge from './bridge.js';
 import * as config from './config.js';
+import { localUrl } from './src/ui/shared.js';
 
 function showToast(msg) {
     const el = document.createElement('div');
@@ -185,8 +186,10 @@ export function loadAudioFromPath(path) {
     console.log('[Bridge] Loading audio from:', path);
     // Hand off to the player service. State will be pushed to the store
     // by bridge-adapter; renderers subscribe to it.
+    const onEditor = (window.location.hash || '').startsWith('#/editor');
+    window._nativeAudioPath = path;
     import('./src/player/service.ts').then(svc => {
-        svc.loadTrack(path);
+        svc.loadTrack(path, true, onEditor);
     });
     S.audioFilename = path.split('/').pop().split('\\').pop();
     document.dispatchEvent(new Event('audio-loaded'));
@@ -200,9 +203,7 @@ export function loadLyricsFromPath(path) {
     if (path.startsWith('http://') || path.startsWith('https://')) {
         fetchUrl = path;
     } else {
-        // Encode each path segment to handle spaces and special chars
-        var segments = path.split('/');
-        fetchUrl = '/local' + segments.map(function(s) { return encodeURIComponent(s); }).join('/');
+        fetchUrl = localUrl(path);
     }
     console.log('[Lyrics] Fetching:', fetchUrl);
     return import('./parser.js').then(function(parser) {

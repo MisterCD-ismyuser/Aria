@@ -10,6 +10,7 @@ import { showPlaylistSpinner } from './src/player/controls/library-mini.ts';
 import { getVisibleColumns, renderHeaderHTML, renderRowCellsHTML, getColumnDef, getColumnEntries, setColumnVisible, saveColumnEntries } from './src/ui/tracks-columns.ts';
 import { applyScrollbar } from './src/ui/scrollbar.js';
 import { playNow, mkQueueItem, playItem } from './src/player/queue-actions.ts';
+import { localUrl } from './src/ui/shared.js';
 
 let _initialized = false;
 let _resizeTimer = null;
@@ -31,7 +32,8 @@ export function initFavorites() {
     setupHeaderDrag();
     initSearch();
     setupShuffleButton();
-    loadFavorites();
+    if (bridge.isReady()) loadFavorites();
+    else document.addEventListener('bridge-ready', loadFavorites, { once: true });
     document.addEventListener('library-songs-changed', () => {
         _allSongs = [];
         loadFavorites();
@@ -67,6 +69,7 @@ export function refreshFavorites() {
 // ── Data Loading ──
 
 async function loadFavorites() {
+    if (!bridge.isReady()) return;
     const result = bridge.getLibrary();
     const json = (result && typeof result.then === 'function') ? await result : result;
     try {
@@ -749,7 +752,7 @@ function renderDetailed() {
 
 function buildFavCard(song) {
     const coverSrc = song.cover_art_path && song.cover_art_path !== 'not-found'
-        ? (song.cover_art_path.startsWith('/') ? '/local' + encodeURI(song.cover_art_path) : '/local/' + encodeURI(song.cover_art_path))
+        ? localUrl(song.cover_art_path)
         : '';
     const genre = song.genre || '';
     const year = song.year || '';

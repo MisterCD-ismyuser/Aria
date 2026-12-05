@@ -1,0 +1,25 @@
+[ti:Emberline]
+[ar:Nova Lantern]
+[al:Night Harbour]
+[by:Aria demo library]
+
+[00:00.00]This is a static demo of the word-level lyrics editor.
+[00:05.50]The timestamps are invented, not tied to real audio.
+[00:11.00]Click a line, drag a word, or nudge a timestamp.
+[00:16.50]Use the buttons above to add, split, or merge lines.
+[00:22.00]Everything you see here can be edited and exported.
+[00:27.50]The desktop app loads sidecar lyrics or online results.
+[00:33.00]The static demo always loads this sample file.
+[00:38.50]Try switching the translation panel, or change the font.
+[00:44.00]Drag the waveform handles to adjust a line boundary.
+[00:49.50]Use the word tools to set per-word timings.
+[00:55.00]This file is plain LRC, so any editor can open it.
+[01:00.50]That is the whole demo. Have a click around.
+[01:06.00]Emberline, emberline, burning on the wire.
+[01:12.00]Saltwater static, and a harbour on fire.
+[01:18.00]Lanterns in the low tide, drifting out of view.
+[01:24.00]Every little signal leads me back to you.
+[01:30.00]Emberline, emberline, burning on the wire.
+[01:36.00]Saltwater static, and a harbour on fire.
+[01:42.00]This is the end of the sample lyrics file.
+[01:48.00]Use the desktop app for real playback and timing.

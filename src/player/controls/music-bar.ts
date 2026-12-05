@@ -14,6 +14,7 @@ import { initEqButton } from "../../ui/eq.js";
 import { cycleBarViz, initBarViz, updateBarVizVisibility, getBarVizState, loadBarVizMode, destroyBarViz } from "../../ui/global-bar-viz.js";
 import { fillVolumeSlider, toggleMute, setLastVolume, fmt, mountSpeedDropdown, SpeedDropdownHandle } from "./shared-bar.js";
 import { volumeIconSvg, volumeTier } from "./volume-icons.js";
+import { localUrl } from "../../ui/shared.js";
 
 let _unsub: (() => void) | null = null;
 let _mounted = false;
@@ -225,9 +226,7 @@ function onStoreChange(s: PlayerStoreState): void {
     const coverImg = host.querySelector<HTMLImageElement>(".-gpb-cover-img");
     if (coverImg && coverPh) {
         const artPath = s.track?.artPath && s.track.artPath !== 'not-found' ? s.track.artPath : "";
-        const src = artPath
-            ? (artPath.startsWith("/") ? "/local" + encodeURI(artPath) : "/local/" + encodeURI(artPath))
-            : "";
+        const src = artPath ? localUrl(artPath) : "";
         if (src && !_brokenCovers.has(src)) {
             if (coverImg.dataset.src !== src) {
                 coverImg.dataset.src = src;

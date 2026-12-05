@@ -2120,15 +2120,37 @@ class WebBridge(QObject):
     @pyqtSlot(result=str)
     def get_license(self):
         """Return the contents of LICENSE (AGPL v3) for the About modal,
-        or an empty string if the file isn't found."""
+        or an empty string if the file isn't found.
+
+        The frozen/AppImage build bundles LICENSE under ``sys._MEIPASS``;
+        a source checkout keeps it at the project root. Check the likely
+        locations so the modal works in both.
+        """
+        import sys
+
+        candidates = []
         try:
-            path = Path(__file__).resolve().parent.parent / "LICENSE"
-            if path.is_file():
-                return path.read_text(encoding="utf-8")
-            return ""
-        except Exception as e:
-            print(f"[Bridge] get_license failed: {e}")
-            return ""
+            candidates.append(Path(__file__).resolve().parent.parent / "LICENSE")
+        except Exception:
+            pass
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidates.append(Path(meipass) / "LICENSE")
+        for anchor in (sys.executable, sys.argv[0] if sys.argv else ""):
+            if not anchor:
+                continue
+            try:
+                candidates.append(Path(anchor).resolve().parent / "LICENSE")
+            except Exception:
+                pass
+        for path in candidates:
+            try:
+                if path.is_file():
+                    return path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+        print("[Bridge] get_license: LICENSE not found in any known location")
+        return ""
 
     @pyqtSlot(result=str)
     def get_app_version(self):
@@ -5416,10 +5438,10 @@ class WebBridge(QObject):
         except Exception as e:
             print(f"[Bridge] play failed: {e}")
 
-    @pyqtSlot(bool)
-    def set_editor_mode(self, enabled: bool):
+    @pyqtSlot(bool, str)
+    def set_editor_mode(self, enabled: bool, file_path: str = ""):
         try:
-            self._audio().set_editor_mode(enabled)
+            self._audio().set_editor_mode(enabled, file_path)
         except Exception as e:
             print(f"[Bridge] set_editor_mode failed: {e}")
 

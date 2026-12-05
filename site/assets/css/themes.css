@@ -1,0 +1,186 @@
+/* Default Aria themes. Radios live in the theme cards; body:has() applies the
+   palette to the whole page. Colors mirror theme.js. */
+
+body:has(#theme-aria:checked) {
+  --bg: #050e15;
+  --panel: #091926;
+  --accent: #66b3ff;
+  --accent-hover: #85c4ff;
+  --text: #f1fff2;
+  --border: #0b1d2c;
+  --on-accent: #04121e;
+  --hl: #764cff;
+}
+
+body:has(#theme-dark:checked) {
+  --bg: #0f0f11;
+  --panel: #1a1a1d;
+  --accent: #66b3ff;
+  --accent-hover: #85c4ff;
+  --text: #ffffff;
+  --border: #333336;
+  --on-accent: #04121e;
+  --hl: #8a60ff;
+}
+
+body:has(#theme-homage:checked) {
+  --bg: #0f0f11;
+  --panel: #1a1a1d;
+  --accent: #ff6b00;
+  --accent-hover: #ff8533;
+  --text: #ffffff;
+  --border: #333336;
+  --on-accent: #1a0d00;
+  --hl: #7c25ff;
+}
+
+body:has(#theme-midnight:checked) {
+  --bg: #03070b;
+  --panel: #050e15;
+  --accent: #4e8cc2;
+  --accent-hover: #6ba6d4;
+  --text: #f1fff2;
+  --border: #091621;
+  --on-accent: #ffffff;
+  --hl: #7755bf;
+}
+
+body:has(#theme-purrple:checked) {
+  --bg: #14001a;
+  --panel: #1d1425;
+  --accent: #953eec;
+  --accent-hover: #a862f0;
+  --text: #fce4ec;
+  --border: #44204a;
+  --on-accent: #ffffff;
+  --hl: #66b3ff;
+}
+
+body:has(#theme-light:checked) {
+  --bg: #f0f0f2;
+  --panel: #ffffff;
+  --accent: #007aff;
+  --accent-hover: #0062cc;
+  --text: #1d1d1f;
+  --border: #d2d2d7;
+  --on-accent: #ffffff;
+  --hl: #8a60ff;
+}
+
+body:has(#theme-ocean:checked) {
+  --bg: #0a1628;
+  --panel: #0f2035;
+  --accent: #4fc3f7;
+  --accent-hover: #81d4fa;
+  --text: #e1f5fe;
+  --border: #1a3a5c;
+  --on-accent: #04202b;
+  --hl: #9a78ff;
+}
+
+body:has(#theme-forest:checked) {
+  --bg: #0f1a12;
+  --panel: #152218;
+  --accent: #66bb6a;
+  --accent-hover: #81c784;
+  --text: #e8f5e9;
+  --border: #2a4a2e;
+  --on-accent: #06210a;
+  --hl: #01ffd9;
+}
+
+body:has(#theme-sunset:checked) {
+  --bg: #1a0f0a;
+  --panel: #251510;
+  --accent: #ff7043;
+  --accent-hover: #ff8a65;
+  --text: #fbe9e7;
+  --border: #4a2a1a;
+  --on-accent: #2a0d03;
+  --hl: #ffd902;
+}
+
+body:has(#theme-rose:checked) {
+  --bg: #1a0f14;
+  --panel: #251520;
+  --accent: #ec407a;
+  --accent-hover: #f06292;
+  --text: #fce4ec;
+  --border: #4a2035;
+  --on-accent: #ffffff;
+  --hl: #ad34c2;
+}
+
+/* Theme picker cards */
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.theme-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.theme-card input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  margin: 0;
+}
+
+.theme-card:hover {
+  border-color: var(--soft-border);
+  transform: translateY(-2px);
+}
+
+.theme-card:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 14px 34px -22px var(--glow);
+}
+
+.theme-card:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.theme-swatch {
+  height: 56px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  background: linear-gradient(120deg, var(--sw-bg) 0 42%, var(--sw-panel) 42% 70%, var(--sw-accent) 70% 100%);
+}
+
+.theme-name {
+  font-weight: 650;
+}
+
+.theme-hex {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--muted-dim);
+}
+
+@media (max-width: 960px) {
+  .theme-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .theme-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

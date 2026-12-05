@@ -18,7 +18,15 @@ export interface BookToolsCallbacks {
 }
 
 // ── Font caching (shared across instances) ──
-let _cachedFonts: { label: string; value: string }[] = [{ label: 'System Default', value: 'system' }];
+// Techna Sans is bundled with the app via @font-face, so it is not in the
+// system font database. Add it explicitly so it is selectable for book text.
+function baseFonts(): { label: string; value: string }[] {
+    return [
+        { label: 'System Default', value: 'system' },
+        { label: 'Techna Sans', value: 'Techna-Sans' },
+    ];
+}
+let _cachedFonts: { label: string; value: string }[] = baseFonts();
 let _fontsLoaded = false;
 
 function preloadFonts(): Promise<void> {
@@ -31,10 +39,11 @@ function preloadFonts(): Promise<void> {
                 const fonts = JSON.parse(fontsJson || '[]');
                 if (fonts.length === 0) { resolve(); return; }
                 const unique = [...new Set(fonts)].sort();
-                _cachedFonts = [{ label: 'System Default', value: 'system' }];
+                _cachedFonts = baseFonts();
                 for (const font of unique) {
                     if (['sans', 'serif', 'cursive', 'fantasy', 'monospace', 'system-ui', 'ui-sans-serif', 'ui-serif', 'ui-monospace'].includes(font.toLowerCase())) continue;
                     const clean = font.replace(/\s*\[.*?\]\s*/g, '').trim();
+                    if (clean.toLowerCase() === 'techna sans') continue;
                     const val = clean.replace(/\s+/g, '-');
                     _cachedFonts.push({ label: clean, value: val });
                 }
@@ -139,8 +148,8 @@ export function mountBookToolsPanel(
                                 style="background:#000000; border:1px solid #888;"></button>
                         <button data-color="#ffffff" title="White"
                                 style="background:#ffffff; border:1px solid #888;"></button>
-                        <button data-color="var(--accent)" title="Theme"
-                                style="background:var(--accent);"></button>
+                        <button data-color="var(--text-main)" title="Theme text"
+                                style="background:var(--text-main); border:1px solid #888;"></button>
                         <button data-color="custom" title="Custom"
                                 style="background:transparent; border:1px dashed var(--border);">
                             <i class="fas fa-palette" style="font-size:10px; color:var(--text-muted);"></i>
@@ -333,7 +342,7 @@ function showDropdown(anchor: HTMLElement, callbacks: BookToolsCallbacks, curren
         item.textContent = font.label;
         item.style.fontFamily = font.value === 'system'
             ? '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            : `'${font.value}', sans-serif`;
+            : `'${font.label}', sans-serif`;
 
         // Live hover preview - apply to all book page content divs
         item.addEventListener('mouseenter', () => {

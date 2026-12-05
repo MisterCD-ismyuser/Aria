@@ -118,9 +118,20 @@ export function connectBridge(): void {
         import('../ui/visualizer.ts').then(m => m.onStateChanged(st));
 
         if (st === "ended") {
-          const inEditor = document.body.classList.contains('in-editor-mode');
-          if (inEditor) {
-            setState({ isPlaying: false, isPaused: true });
+          // On the lyrics editor page, the edited track must stop and rewind
+          // rather than advance the queue. Python normally handles this and
+          // never emits "ended" for that track; this is a fallback in case it
+          // slipped through. Other tracks playing while the editor is open
+          // still advance normally.
+          const hash = typeof window !== "undefined" ? (window.location.hash || "") : "";
+          const editorPath = typeof window !== "undefined"
+            ? ((window as any)._nativeAudioPath || "")
+            : "";
+          const endedPath = getState().track?.path || "";
+          const normPath = (p: string) => p.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/$/, "");
+          if (hash.startsWith("#/editor") && endedPath && editorPath &&
+              normPath(endedPath) === normPath(editorPath)) {
+            service.stop();
             break;
           }
 

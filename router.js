@@ -119,11 +119,12 @@ _onEnter['/editor'] = async (params) => {
     if (sameTrack) {
         // Entering the editor for the song that is already playing must not
         // reload the player. Keep the current position and play/pause state.
-        bridge.setEditorMode(true);
+        bridge.setEditorMode(true, song.file_path);
     } else {
         svc.updateTrackMeta(song.artist || '', song.album || '');
         svc.updateTrackArt(song.cover_art_path || '');
         svc.loadTrack(song.file_path, false, true);
+        bridge.setEditorMode(true, song.file_path);
     }
     window._nativeAudioPath = song.file_path;
 
@@ -179,7 +180,7 @@ _onLeave['/editor'] = async () => {
     const { resetAutoAdvance } = await import('./src/player/bridge-adapter.js');
     const bridge = await import('./bridge.js');
     resetAutoAdvance();
-    bridge.setEditorMode(false);
+    bridge.setEditorMode(false, "");
     // Persist the working session (with its dirty flag) before leaving the
     // editor - SPA navigation doesn't fire beforeunload.
     import('./state.js').then(m => m.flushSession());
