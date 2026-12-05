@@ -6,6 +6,12 @@
 
 **A local-first music and audiobook library and player for Linux.**
 
+<p align="center">
+  <a href="https://mistercd-linux.gitlab.io/Aria/">Website</a> ·
+  <a href="https://mistercd-linux.gitlab.io/Aria/demo/">Live demo</a> ·
+  <a href="https://gitlab.com/MisterCD-Linux/Aria">Source</a>
+</p>
+
 </div>
 
 ## About
