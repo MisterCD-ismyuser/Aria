@@ -4,7 +4,7 @@ import * as bridge from '../../bridge.js';
 import * as config from '../../config.js';
 import { getCachedPages, setCachedPages, invalidateBookCache } from './book-cache.js';
 import { showContextMenu, hideContextMenu } from './context-menu.js';
-import { escHtml, formatDuration } from './shared.js';
+import { escHtml, formatDuration, localUrl } from './shared.js';
 import { PageTurn } from './page-turn.js';
 import { BookSync, type PageBoundary } from './book-sync.js';
 import { mountBookToolsPanel } from './book-tools-panel.js';
@@ -104,8 +104,14 @@ function scheduleReaderStateSave(): void {
 // happens (not mutated afterward), because changing font-size after the
 // fact caused a second, out-of-sync measurement pass - that was the
 // "everything falls apart" bug when adjusting text size.
+function normalizeBookFontColor(color: string): string {
+    // Older builds stored the accent color for the "Theme" swatch. Map it to
+    // the theme text color so light/dark themes get readable black/white text.
+    return color === 'var(--accent)' ? 'var(--text-main)' : color;
+}
+
 let _fontSizePx = config.get('audiobook_font_size', 12) as number;
-let _fontColor = config.get('audiobook_font_color', '') as string;
+let _fontColor = normalizeBookFontColor(config.get('audiobook_font_color', '') as string);
 let _bgColor = config.get('audiobook_bg_color', '') as string;
 let _fontFamily = config.get('audiobook_font_family', 'system') as string;
 
@@ -131,7 +137,9 @@ export async function openBookReader(bookId: number): Promise<void> {
     // Re-read config here (not at module init) because config loads
     // asynchronously after bridge-ready - module-level values would be defaults.
     _fontSizePx = config.get('audiobook_font_size', 12) as number;
-    _fontColor = config.get('audiobook_font_color', '') as string;
+    const storedFontColor = config.get('audiobook_font_color', '') as string;
+    _fontColor = normalizeBookFontColor(storedFontColor);
+    if (_fontColor !== storedFontColor) config.set('audiobook_font_color', _fontColor);
     _bgColor = config.get('audiobook_bg_color', '') as string;
     _fontFamily = config.get('audiobook_font_family', 'system') as string;
 
@@ -325,9 +333,7 @@ async function loadHtml(htmlPath: string): Promise<void> {
     if (!htmlContainer) return;
 
     try {
-        const port = window.location.port || '8080';
-        const encodedPath = htmlPath.split('/').map(s => encodeURIComponent(s)).join('/');
-        const fileUrl = `${window.location.protocol}//${window.location.hostname}:${port}/local${encodedPath}`;
+        const fileUrl = new URL(localUrl(htmlPath), window.location.href).toString();
         const response = await fetch(fileUrl, { cache: 'no-store' });
         const rawHtml = await response.text();
         const t1 = performance.now();
@@ -342,7 +348,7 @@ async function loadHtml(htmlPath: string): Promise<void> {
         // href explicitly and fetch/inline it ourselves.
         const parsed = new DOMParser().parseFromString(rawHtml, 'text/html');
         const baseDir = htmlPath.substring(0, htmlPath.lastIndexOf('/') + 1);
-        const baseUrl = `${window.location.protocol}//${window.location.hostname}:${port}/local${baseDir.split('/').map(s => encodeURIComponent(s)).join('/')}`;
+        const baseUrl = new URL(localUrl(baseDir), window.location.href).toString();
         const t2 = performance.now();
         console.log(`[aria-player] [perf] parse dom: ${(t2 - t1).toFixed(0)}ms`);
 
@@ -1140,6 +1146,9 @@ function showNoBookFile(): void {
 }
 
 function setupBookSync(): void {
+    // The static demo uses separate short chapter files, so page/audio sync
+    // would be misleading. Let the demo read and listen independently.
+    if ((window as any).__ARIA_DEMO_AUDIO__) return;
     if (!_book || !_book.chapters) return;
     const boundaries: PageBoundary[] = [];
     for (let i = 0; i < _book.chapters.length; i++) {

@@ -1667,7 +1667,7 @@ setTimeout(function(){
                         <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; padding:8px 14px;">
                             <span style="font-size: calc(14px + var(--font-offset)); color:var(--text-main); white-space:nowrap;">Store downloaded album art in:</span>
                             <select id="album-art-setting" style="flex:1; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:4px; padding:4px 6px; font-size: calc(14px + var(--font-offset)); cursor:pointer; outline:none;">
-                                <option value="app">App data folder (~/.config/Aria/covers/)</option>
+                                <option value="app">Aria app data (~/.local/share/Aria/covers/)</option>
                                 <option value="alongside">Alongside music files</option>
                                 <option value="custom">Custom folder...</option>
                             </select>
@@ -1799,44 +1799,48 @@ setTimeout(function(){
                             <div id="presets-grid" class="theme-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom:0;"></div>
                         </div>
                         <div class="custom-theme-panel" id="custom-theme-panel">
-                            <div class="theme-section-label" style="margin-bottom:10px;"><i class="fas fa-sliders" style="margin-right:4px;"></i> Theme Colors</div>
+                            <div class="theme-section-label" style="margin-bottom:8px;"><i class="fas fa-brush" style="margin-right:4px;"></i> Create a Custom Theme</div>
+                            <p style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted); margin:0 0 10px; line-height:1.4;">Pick a background and accent. Aria derives the rest.</p>
                             <div class="custom-theme-row">
                                 <span class="custom-theme-label">Background</span>
                                 <input type="color" id="custom-bg-dark" value="#0f0f11">
                             </div>
                             <div class="custom-theme-row">
-                                <span class="custom-theme-label">Panel</span>
-                                <input type="color" id="custom-bg-panel" value="#1a1a1d">
-                            </div>
-                            <div class="custom-theme-row">
                                 <span class="custom-theme-label">Accent</span>
                                 <input type="color" id="custom-accent" value="#ff6b00">
                             </div>
-                            <div class="custom-theme-row">
-                                <span class="custom-theme-label">Text</span>
-                                <input type="color" id="custom-text-main" value="#ffffff">
+                            <button type="button" class="btn" id="custom-theme-advanced-toggle" style="margin-top:8px; padding:6px 10px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:var(--text-main); cursor:pointer; font-size: calc(13px + var(--font-offset));"><i class="fas fa-sliders" style="margin-right:4px;"></i> Advanced colors</button>
+                            <div id="custom-theme-advanced" style="display:none; margin-top:8px;">
+                                <div class="custom-theme-row">
+                                    <span class="custom-theme-label">Panel</span>
+                                    <input type="color" id="custom-bg-panel" value="#1a1a1d">
+                                </div>
+                                <div class="custom-theme-row">
+                                    <span class="custom-theme-label">Text</span>
+                                    <input type="color" id="custom-text-main" value="#ffffff">
+                                </div>
+                                <div class="custom-theme-row">
+                                    <span class="custom-theme-label">Muted</span>
+                                    <input type="color" id="custom-text-muted" value="#8e8e93">
+                                </div>
+                                <div class="custom-theme-row">
+                                    <span class="custom-theme-label">Border</span>
+                                    <input type="color" id="custom-border" value="#333336">
+                                </div>
+                                <div class="custom-theme-row">
+                                    <span class="custom-theme-label">Highlight</span>
+                                    <input type="color" id="custom-word-highlight" value="#ff6b00">
+                                </div>
+                                <div class="custom-theme-row">
+                                    <span class="custom-theme-label">Bg Vocals</span>
+                                    <input type="color" id="custom-bg-highlight" value="#8a60ff" title="Background-vocal lyrics highlight color">
+                                </div>
+                                <div class="custom-theme-row">
+                                    <span class="custom-theme-label">Text Shadow</span>
+                                    <input type="checkbox" id="custom-text-shadow">
+                                </div>
                             </div>
-                            <div class="custom-theme-row">
-                                <span class="custom-theme-label">Muted</span>
-                                <input type="color" id="custom-text-muted" value="#8e8e93">
-                            </div>
-                            <div class="custom-theme-row">
-                                <span class="custom-theme-label">Border</span>
-                                <input type="color" id="custom-border" value="#333336">
-                            </div>
-                            <div class="custom-theme-row">
-                                <span class="custom-theme-label">Highlight</span>
-                                <input type="color" id="custom-word-highlight" value="#ff6b00">
-                            </div>
-                            <div class="custom-theme-row">
-                                <span class="custom-theme-label">Bg Vocals</span>
-                                <input type="color" id="custom-bg-highlight" value="#8a60ff" title="Background-vocal lyrics highlight color">
-                            </div>
-                            <div class="custom-theme-row">
-                                <span class="custom-theme-label">Text Shadow</span>
-                                <input type="checkbox" id="custom-text-shadow">
-                            </div>
-                            <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:6px; display:flex; gap:6px; align-items:center;">
+                            <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px; display:flex; gap:6px; align-items:center;">
                                 <input type="text" id="preset-name-input" placeholder="Preset name..." style="flex:1; padding:6px 10px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:4px; font-size: calc(15px + var(--font-offset)); outline:none;">
                                 <button class="btn" id="save-preset-btn" style="padding:6px 12px; font-size: calc(15px + var(--font-offset)); background:var(--accent); color:var(--text-main); border:none; border-radius:4px; cursor:pointer; white-space:nowrap;"><i class="fas fa-save"></i> Save</button>
                             </div>
@@ -2059,7 +2063,14 @@ setTimeout(function(){
             <h3 style="margin-top:0;"><i class="fas fa-wand-magic-sparkles" style="color:var(--accent);"></i> Metadata lookup</h3>
             <p id="import-folder-count" style="font-size: calc(13px + var(--font-offset)); color:var(--text-muted); margin-bottom:6px;"></p>
             <p style="font-size: calc(14px + var(--font-offset)); color:var(--text-main); margin-bottom:14px; line-height:1.5;">Aria recommends a lookup during library import. What would you like to do?</p>
-            <p style="font-size: calc(12px + var(--font-offset)); color:var(--text-muted); margin-bottom:20px; line-height:1.4;">You can run this manually later in the Metadata tab in Settings.</p>
+            <p style="font-size: calc(12px + var(--font-offset)); color:var(--text-muted); margin-bottom:14px; line-height:1.4;">You can run this manually later in the Metadata tab in Settings.</p>
+            <div id="musicbrainz-cover-art-row" style="display:none; margin-bottom:18px; padding:10px 12px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px;">
+                <label id="musicbrainz-cover-label" title="Unchecked keeps covers in Aria app data." style="display:flex; align-items:center; gap:8px; font-size: calc(13px + var(--font-offset)); color:var(--text-main); cursor:pointer;">
+                    <input type="checkbox" id="musicbrainz-cover-alongside">
+                    <span>Store cover art alongside music files</span>
+                </label>
+                <p id="musicbrainz-cover-custom-note" style="display:none; margin:0; font-size: calc(12px + var(--font-offset)); color:var(--text-muted); line-height:1.4;">Using a custom cover folder from Settings.</p>
+            </div>
             <div style="display:flex; gap:8px; justify-content:flex-end;">
                 <button class="btn" id="musicbrainz-skip">Skip</button>
                 <button class="btn btn-primary" id="musicbrainz-enable">Lookup</button>

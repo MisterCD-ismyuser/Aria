@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { getState } from '../player/store.js';
 import { get as configGet, set as configSet } from '../../config.js';
+import { localUrl } from './shared.js';
 
 // Visualizer imports
 import Tricentric from './visualizers/Tricentric.js';
@@ -35,6 +36,12 @@ let currentVizName = 'Iris';
 let currentFilePath = '';
 let currentPort = 0;
 let cameraEnabled = false;
+
+// Canvas 2D fallback for browsers without WebGL (some Firefox setups, VMs).
+let fallbackCanvas: HTMLCanvasElement | null = null;
+let fallbackCtx: CanvasRenderingContext2D | null = null;
+let _fallbackData: Uint8Array | null = null;
+let _fallbackLevels: number[] = [];
 
 let _renderCount = 0;
 let _bgClearColor: THREE.Color | null = null;
@@ -147,14 +154,20 @@ function initAudioSource(filePath: string, port: number): void {
     // DO NOT mute/volume-0 the HTML element - Qt WebEngine skips decoding for silent elements.
     // Silence is handled in the Web Audio graph via GainNode (see below).
 
-    // Serve via existing HTTP server - use /local-wav/ fallback if direct FLAC decode failed
-    const prefix = _wavFallback ? '/local-wav' : '/local';
-    const urlPath = prefix + filePath.split('/').map(encodeURIComponent).join('/');
-    audioEl.src = `http://127.0.0.1:${port}${urlPath}`;
+    const demoAudio = (window as any).__ARIA_DEMO_AUDIO__ as string | undefined;
+    if (demoAudio) (window as any).__ariaVizAudioEl = audioEl;
+
+    // Load the current track through the same local URL helper the demo player
+    // uses. This works for the desktop app (relative to its HTTP origin) and for
+    // the static demo (under /demo/local).
+    if (filePath) {
+        audioEl.src = new URL(localUrl(filePath), window.location.href).toString();
+    }
 
     audioEl.addEventListener('error', function onAudioError() {
         // Don't let a stale music-element error tear down radio/CD playback.
         if (_radioMode || _cdMode) return;
+        if (demoAudio) return;
         if (!_wavFallback) {
             _wavFallback = true;
             cleanupAudio();
@@ -181,8 +194,43 @@ function initAudioSource(filePath: string, port: number): void {
         // Dedicated analyser for the mini bar - independent fftSize, no cross-interference
         barAnalyser = audioCtx.createAnalyser();
         barAnalyser.fftSize = 256;
-        barAnalyser.smoothingTimeConstant = 0.8;
+        barAnalyser.smoothingTimeConstant = demoAudio ? 0.9 : 0.8;
         source.connect(barAnalyser);
+        if (demoAudio) analyser.smoothingTimeConstant = 0.9;
+
+        // Demo fallback: feed the analyser a soft synthetic chord while the
+        // real audio is paused or blocked by autoplay, so the 3D presets keep
+        // moving instead of showing an empty scene.
+        if (demoAudio && audioCtx && audioEl) {
+            const tone = audioCtx.createGain();
+            tone.gain.value = 1;
+            const lfo = audioCtx.createOscillator();
+            lfo.frequency.value = 0.55;
+            const lfoAmount = audioCtx.createGain();
+            lfoAmount.gain.value = 0.45;
+            lfo.connect(lfoAmount);
+            lfoAmount.connect(tone.gain);
+            lfo.start();
+            [110, 164.81, 220, 329.63].forEach((f, i) => {
+                const osc = audioCtx!.createOscillator();
+                osc.type = i % 2 ? 'triangle' : 'sine';
+                osc.frequency.value = f;
+                osc.connect(tone);
+                osc.start();
+            });
+            const driver = audioCtx.createGain();
+            driver.gain.value = 0.35;
+            tone.connect(driver);
+            driver.connect(analyser);
+            driver.connect(barAnalyser);
+            const syncDriver = () => {
+                if (!audioCtx) return;
+                driver.gain.setTargetAtTime(audioEl && !audioEl.paused ? 0 : 0.35, audioCtx.currentTime, 0.05);
+            };
+            audioEl.addEventListener('play', syncDriver);
+            audioEl.addEventListener('pause', syncDriver);
+            syncDriver();
+        }
 
         // Silence output in the graph (analyser reads FFT before the gain node).
         // Must NOT silence at the HTML element - Qt WebEngine skips decoding for muted/zero-volume elements.
@@ -236,7 +284,164 @@ async function createRendererWithRetry(
     return null;
 }
 
+/** Demo-only analyser stand-in. Gives the 3D presets musical-looking data
+ *  even when the audio file is blocked by autoplay or missing. */
+function makeDemoAnalyser(): AnalyserNode {
+    let fftSize = 2048;
+    const fake: any = {
+        minDecibels: -100,
+        maxDecibels: -30,
+        smoothingTimeConstant: 0.85,
+        get fftSize() { return fftSize; },
+        set fftSize(v: number) { fftSize = Math.max(32, Number(v) || 2048); },
+        get frequencyBinCount() { return fftSize / 2; },
+        getByteFrequencyData(arr: Uint8Array) {
+            const t = performance.now() / 1000;
+            const n = Math.max(1, arr.length);
+            for (let i = 0; i < arr.length; i++) {
+                const f = i / n;
+                const bass = Math.exp(-f * 9) * (0.55 + 0.45 * Math.sin(t * 1.7));
+                const mids = Math.exp(-Math.pow((f - 0.22) * 6, 2)) * (0.5 + 0.5 * Math.sin(t * 2.3 + 1.1));
+                const highs = Math.exp(-Math.pow((f - 0.6) * 9, 2)) * (0.4 + 0.6 * Math.sin(t * 3.4 + 2.2));
+                const v = (bass * 185 + mids * 120 + highs * 70) * (0.72 + 0.28 * Math.sin(t * 5.1 + i * 0.17));
+                arr[i] = Math.max(0, Math.min(255, v));
+            }
+        },
+        getByteTimeDomainData(arr: Uint8Array) {
+            const t = performance.now() / 1000;
+            for (let i = 0; i < arr.length; i++) {
+                const p = i / Math.max(1, arr.length);
+                arr[i] = Math.max(0, Math.min(255, 128 + 44 * Math.sin(p * Math.PI * 10 + t * 4.2) * Math.sin(t * 1.9)));
+            }
+        },
+        getFloatFrequencyData(arr: Float32Array) {
+            for (let i = 0; i < arr.length; i++) arr[i] = -100 + 70 * (0.5 + 0.5 * Math.sin(performance.now() / 1000 + i * 0.1));
+        }
+    };
+    return fake as AnalyserNode;
+}
+
+function ensureDemoAnalyser(): void {
+    if (!(window as any).__ARIA_DEMO_AUDIO__ || analyser || !scene) return;
+    if (!vizSectionVisible()) return;
+    analyser = makeDemoAnalyser();
+    rebuildViz();
+}
+
+function removeFallbackCanvas(): void {
+    if (fallbackCanvas) fallbackCanvas.parentElement?.removeChild(fallbackCanvas);
+    fallbackCanvas = null;
+    fallbackCtx = null;
+    _fallbackData = null;
+    _fallbackLevels = [];
+}
+
+function resizeFallbackCanvas(container: HTMLElement): void {
+    if (!fallbackCanvas || !fallbackCtx) return;
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    fallbackCanvas.width = Math.max(1, Math.round(w * dpr));
+    fallbackCanvas.height = Math.max(1, Math.round(h * dpr));
+    fallbackCanvas.style.width = '100%';
+    fallbackCanvas.style.height = '100%';
+    fallbackCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function setupFallbackCanvas(container: HTMLElement): void {
+    removeFallbackCanvas();
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.style.cssText = 'display:block;width:100%;height:100%;';
+    container.innerHTML = '';
+    container.appendChild(canvas);
+    fallbackCanvas = canvas;
+    fallbackCtx = canvas.getContext('2d');
+    resizeFallbackCanvas(container);
+}
+
+function renderFallbackVisualizer(): void {
+    if (!fallbackCanvas || !fallbackCtx) return;
+    // The container can still be hidden when the renderer is first set up.
+    // Adopt its real size as soon as it has one.
+    const parent = fallbackCanvas.parentElement as HTMLElement | null;
+    if (parent) {
+        const cw = parent.clientWidth || window.innerWidth;
+        const ch = parent.clientHeight || window.innerHeight;
+        const dpr = window.devicePixelRatio || 1;
+        if (cw > 1 && ch > 1 &&
+            (fallbackCanvas.width !== Math.round(cw * dpr) ||
+             fallbackCanvas.height !== Math.round(ch * dpr))) {
+            resizeFallbackCanvas(parent);
+        }
+    }
+    const w = fallbackCanvas.clientWidth || fallbackCanvas.width;
+    const h = fallbackCanvas.clientHeight || fallbackCanvas.height;
+    if (w <= 1 || h <= 1) return;
+
+    const bars = 64;
+    if (_fallbackLevels.length !== bars) _fallbackLevels = new Array(bars).fill(0);
+    const useSynthetic = !analyser || !audioEl || audioEl.paused;
+    if (!useSynthetic && analyser) {
+        if (_fallbackData === null || _fallbackData.length !== analyser.frequencyBinCount) {
+            _fallbackData = new Uint8Array(analyser.frequencyBinCount);
+        }
+        analyser.getByteFrequencyData(_fallbackData);
+        const usable = Math.max(1, Math.floor(_fallbackData.length * 0.66));
+        for (let i = 0; i < bars; i++) {
+            const start = Math.floor((i / bars) * usable);
+            const end = Math.max(start + 1, Math.floor(((i + 1) / bars) * usable));
+            let sum = 0;
+            for (let j = start; j < end; j++) sum += _fallbackData[j];
+            const target = sum / (end - start) / 255;
+            _fallbackLevels[i] = _fallbackLevels[i] * 0.82 + target * 0.18;
+        }
+    } else {
+        // Keep the demo alive even before the browser lets audio start.
+        const t = performance.now() / 1000;
+        for (let i = 0; i < bars; i++) {
+            const base = 0.20 + 0.14 * Math.sin(t * 1.6 + i * 0.35) + 0.07 * Math.sin(t * 3.1 + i * 0.9);
+            const pulse = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2 * 1.3)), 8) * 0.20 * Math.exp(-i / 18);
+            const target = Math.max(0.03, base + pulse);
+            _fallbackLevels[i] = _fallbackLevels[i] * 0.9 + target * 0.1;
+        }
+    }
+
+    const ctx = fallbackCtx;
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#66b3ff';
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg-dark').trim() || '#050e15';
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const gap = Math.max(2, (w / bars) * 0.28);
+    const barW = (w - gap * (bars + 1)) / bars;
+    const baseY = h * 0.82;
+    const grad = ctx.createLinearGradient(0, baseY, 0, h * 0.1);
+    grad.addColorStop(0, accent);
+    grad.addColorStop(1, 'rgba(255,255,255,0.15)');
+    ctx.fillStyle = grad;
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 14;
+    for (let i = 0; i < bars; i++) {
+        const bh = Math.min(h * 0.72, Math.max(0.015, _fallbackLevels[i]) * h * 0.9);
+        const x = gap + i * (barW + gap);
+        ctx.fillRect(x, baseY - bh, barW, bh);
+        ctx.globalAlpha = 0.12;
+        ctx.fillRect(x, baseY, barW, bh * 0.35);
+        ctx.globalAlpha = 1;
+    }
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(gap, baseY, w - gap * 2, 1);
+    ctx.globalAlpha = 1;
+}
+
 function resizeRenderer(container: HTMLElement): void {
+    if (fallbackCanvas) {
+        resizeFallbackCanvas(container);
+        return;
+    }
     if (!renderer) return;
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
@@ -259,17 +464,29 @@ async function setupRenderer(container: HTMLElement): Promise<void> {
         const oldCanvas = container.querySelector('canvas');
         if (oldCanvas) container.removeChild(oldCanvas);
     }
+    if (fallbackCanvas && fallbackCanvas.parentElement === container) {
+        resizeFallbackCanvas(container);
+        _perf('setupRenderer fallback reused', started);
+        return;
+    }
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
 
+    removeFallbackCanvas();
     const r = await createRendererWithRetry({ antialias: true });
     if (!r) {
-        // No WebGL available (VM, llvmpipe, blocklisted driver, headless).
+        // No WebGL available (some Firefox setups, VMs, llvmpipe). Use a
+        // Canvas 2D spectrum so the visualizer still works.
         renderer = null;
-        container.innerHTML =
-            '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);font-size:14px;text-align:center;padding:24px;">Visualizer requires a GPU to function.</div>';
-        _perf('setupRenderer failed', started);
+        scene = null;
+        camera = null;
+        view.scene = null;
+        view.renderer = null;
+        view.camera = null;
+        view.container = container;
+        setupFallbackCanvas(container);
+        _perf('setupRenderer fallback', started);
         return;
     }
     renderer = r;
@@ -296,7 +513,7 @@ function ensureVizCreated(): void {
     // before the other, the preset is never created and the visualizer stays
     // black until the user switches presets.
     if (!scene || !analyser || activeViz) return;
-    if (!_radioMode && !_cdMode && !currentFilePath) return;
+    if (!_radioMode && !_cdMode && !currentFilePath && !(window as any).__ARIA_DEMO_AUDIO__) return;
     switchVisualizer(currentVizName);
 }
 
@@ -307,7 +524,7 @@ function rebuildViz(): void {
     // switchVisualizer(). Without this the preset reads a dead node and the
     // visualizer freezes until the user switches presets.
     if (!scene || !analyser) return;
-    if (!_radioMode && !_cdMode && !currentFilePath) return;
+    if (!_radioMode && !_cdMode && !currentFilePath && !(window as any).__ARIA_DEMO_AUDIO__) return;
     switchVisualizer(currentVizName);
 }
 
@@ -360,7 +577,10 @@ function renderLoop(): void {
     }
 
     try {
-        if (activeViz && analyser) {
+        if (!renderer && fallbackCtx) {
+            renderFallbackVisualizer();
+            _renderCount++;
+        } else if (activeViz && analyser) {
             activeViz.render();
             _renderCount++;
         }
@@ -478,6 +698,7 @@ function syncToPlayerState(): void {
     // Don't override radio/CD audio pipeline
     if (_radioMode || _cdMode) return;
 
+    const demoAudio = (window as any).__ARIA_DEMO_AUDIO__;
     const state = getState();
     const track = state.track;
 
@@ -494,7 +715,7 @@ function syncToPlayerState(): void {
         return;
     }
 
-    // Sync position
+    // Sync position with the player (the demo has a silent copy of the track)
     if (audioEl) {
         const target = state.positionMs / 1000;
         if (Math.abs(audioEl.currentTime - target) > 0.5) {
@@ -545,6 +766,12 @@ export function initVisualizerPage(): void {
 
     if (!container) return;
 
+    // Demo mode: if no track is loaded yet, feed the presets synthetic data so
+    // the page still comes to life.
+    if ((window as any).__ARIA_DEMO_AUDIO__) {
+        setTimeout(ensureDemoAnalyser, 300);
+    }
+
     const savedPreset = configGet('visualizer_preset', 'Iris');
     currentVizName = savedPreset;
     if (select) select.value = savedPreset;
@@ -564,6 +791,13 @@ export function initVisualizerPage(): void {
                 isRunning = true;
                 renderLoop();
             }
+            if ((window as any).__ARIA_DEMO_AUDIO__ && !isRunning) {
+                isRunning = true;
+                renderLoop();
+            }
+            if ((window as any).__ARIA_DEMO_AUDIO__) {
+                setTimeout(ensureDemoAnalyser, 250);
+            }
             _perf('initVisualizerPage setup promise', started);
         });
     }
@@ -575,6 +809,7 @@ export function initVisualizerPage(): void {
             if (audioCtx?.state === 'suspended') {
                 safeResume(audioCtx);
             }
+
         });
 
         container.addEventListener('dblclick', () => {
@@ -704,6 +939,7 @@ export function destroyVisualizer(): void {
         activeViz.destroy();
         activeViz = null;
     }
+    removeFallbackCanvas();
     if (renderer) {
         const canvas = renderer.domElement;
         renderer.dispose();
@@ -760,6 +996,9 @@ export function onStateChanged(state: string): void {
     } else if (state === 'paused') {
         audioEl.pause();
     } else if (state === 'ended') {
+        stopVisualizer();
+    } else if (state === 'stopped') {
+        audioEl.pause();
         stopVisualizer();
     }
 }

@@ -115,9 +115,12 @@ export function handleAudioFile(f, isRestore = false) {
         S.audioFullname = f.name;
     }
 
-    // Load into the player service for playback
+    // Load into the player service for playback. On the editor page this
+    // registers the file as the editor's track so end-of-track rewinds
+    // instead of advancing the queue.
     if (filePath) {
-        playerService.loadTrack(filePath);
+        const onEditor = (window.location.hash || '').startsWith('#/editor');
+        playerService.loadTrack(filePath, true, onEditor);
     }
 
     S.waveformCache.clear();

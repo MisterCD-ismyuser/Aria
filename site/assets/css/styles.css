@@ -1,0 +1,22 @@
+.h1, .h2, .h3, .h4, .h5, .h6, h1, h2, h3, h4, h5, h6 {
+  margin-top: 0;
+  margin-bottom: .5rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--accent);
+}
+
+
+
+.logo {
+  display: block;
+  aspect-ratio: 530 / 250;
+  background-color: var(--accent, #66b3ff);
+  -webkit-mask: url("../../icons/aria-logo.svg") center / contain no-repeat;
+  mask: url("../../icons/aria-logo.svg") center / contain no-repeat;
+}
+.brand .logo { width: 124px; }
+.footer-brand .logo { width: 110px; margin-bottom: 10px; }
+
+.nav { display: block; }
+.nav-inner { width: 100%; }

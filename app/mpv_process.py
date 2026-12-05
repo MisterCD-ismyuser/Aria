@@ -116,6 +116,15 @@ class MpvProcess:
                 "--no-terminal",
                 "--idle=yes",
                 "--force-window=no",
+                # Buffer local audio into RAM so playback survives brief disk
+                # stalls (e.g. while a backup hammers the same drive). Bounded
+                # per instance; --cache-on-disk=no keeps it purely in memory.
+                "--cache=yes",
+                "--cache-pause=yes",
+                "--cache-on-disk=no",
+                "--demuxer-max-bytes=128MiB",
+                "--demuxer-max-back-bytes=32MiB",
+                "--demuxer-readahead-secs=30",
             ]
             if extra_args:
                 args.extend(extra_args)

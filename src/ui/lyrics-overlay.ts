@@ -10,6 +10,7 @@
 // In editor mode, the panel fills the right panel and the queue is hidden.
 
 import { S } from '../../state.js';
+import { localUrl } from './shared.js';
 import { getState as getPlayerState, subscribe as subscribePlayer } from '../player/store.js';
 import { subscribeAudiobook, getAudiobookState } from '../player/audiobook-queue.ts';
 import { subscribeCd, getCdState } from '../player/cd-store.js';
@@ -81,6 +82,7 @@ let _queueCountObserver: ResizeObserver | null = null;
 let _scrollResizeObserver: ResizeObserver | null = null;
 let _scrollbarHandle: { destroy: () => void } | null = null;
 let _isCustomMode = false;
+let _preCustomVisible: boolean | null = null;
 let _isVisualizer = false;
 let _vizOverlayEl: HTMLElement | null = null;
 let _returnBtnHideTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -738,6 +740,7 @@ export function restoreLyricsVisibility(): void {
 
 /** Set custom HTML content in the lyrics panel (e.g., excluded songs list). */
 export function setCustomPanelContent(html: string, title?: string): void {
+  if (!_isCustomMode) _preCustomVisible = _visible;
   _isCustomMode = true;
   ensurePanel();
   if (_bodyEl) {
@@ -761,6 +764,11 @@ export function setCustomPanelContent(html: string, title?: string): void {
 export function clearCustomPanelContent(): void {
   if (!_isCustomMode) return;
   _isCustomMode = false;
+  const restoreVisible = _preCustomVisible;
+  _preCustomVisible = null;
+  // Restore the lyrics panel to its pre-custom visibility so closing the
+  // Smart DJ exclusion list does not force the panel open.
+  if (restoreVisible === false) setLyricsVisible(false);
   // Restore header title
   const titleEl = _panelEl?.querySelector<HTMLElement>('.lyrics-panel-title');
   if (titleEl) titleEl.textContent = 'Lyrics';
@@ -1976,7 +1984,7 @@ async function ensureTranslation(): Promise<void> {
   try {
     const sidecar = await bridgeFindTranslationForAudio(track.path);
     if (sidecar) {
-      const fetchUrl = '/local' + sidecar.split(/[\/\\]/).map((s: string) => encodeURIComponent(s)).join('/');
+      const fetchUrl = localUrl(sidecar);
       const content = await fetchTextOrGzip(fetchUrl);
       if (content) {
         const ext = sidecar.split('.').pop()?.toLowerCase() || '';
@@ -2035,8 +2043,7 @@ async function loadLyricsForCurrentTrack(track: any): Promise<void> {
     for (const path of files) {
       if (token !== _lyricsLoadToken) return;
       try {
-        const segments = path.split('/');
-        const fetchUrl = '/local' + segments.map((s) => encodeURIComponent(s)).join('/');
+        const fetchUrl = localUrl(path);
         const content = await fetchTextOrGzip(fetchUrl);
         if (!content) continue;
         const ext = path.split('.').pop()?.toLowerCase() || '';

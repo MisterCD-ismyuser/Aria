@@ -24,7 +24,12 @@ export function formatDuration(ms) {
 export function localUrl(filePath) {
     if (!filePath) return '';
     const prefix = filePath.startsWith('/') ? '/local' : '/local/';
-    return prefix + encodeURI(filePath).replace(/#/g, '%23');
+    // Static demo builds set __ARIA_LOCAL_BASE__ so /local URLs resolve under
+    // the demo directory instead of the site root. The desktop app leaves it
+    // undefined and keeps the original absolute paths.
+    const rawBase = (typeof window !== 'undefined' && window.__ARIA_LOCAL_BASE__) || '';
+    const base = rawBase && rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
+    return base + prefix + encodeURI(filePath).replace(/#/g, '%23');
 }
 
 /** Like localUrl, but appends the cover's file mtime so browsers can cache

@@ -129,7 +129,7 @@ export function mountHome() {
     }
 }
 
-function hideLoadingScreen() {
+export function hideLoadingScreen() {
     const loadingScreen = document.getElementById('loading-screen');
     if (!loadingScreen) return;
     // Don't fade until the theme has been applied, otherwise the plain black
@@ -485,6 +485,7 @@ function renderMostPlayedCards(scrollerRow, cardW) {
             showContextMenu(buildContextMenuItems(s), e.clientX, e.clientY);
         });
 
+        card.__ariaSong = s;
         card.draggable = true;
         card.addEventListener('dragstart', (e) => {
             e.dataTransfer.effectAllowed = 'copy';
@@ -567,6 +568,7 @@ function renderRecentlyPlayedCards(rpRow, cardW) {
             showContextMenu(buildContextMenuItems(s), e.clientX, e.clientY);
         });
 
+        card.__ariaSong = s;
         card.draggable = true;
         card.addEventListener('dragstart', (e) => {
             e.dataTransfer.effectAllowed = 'copy';
@@ -649,6 +651,7 @@ function renderExploreCards(exRow, cardW) {
             showContextMenu(buildContextMenuItems(s), e.clientX, e.clientY);
         });
 
+        card.__ariaSong = s;
         card.draggable = true;
         card.addEventListener('dragstart', (e) => {
             e.dataTransfer.effectAllowed = 'copy';

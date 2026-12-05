@@ -33,6 +33,7 @@ datas = [
     (os.path.join(_SP, "app", "test_audio"), "test_audio"),  # BPM/key calibration file
     (os.path.join(_SP, "icons"), "icons"),      # -> _MEIPASS/icons
     (os.path.join(_SP, "sounds"), "sounds"),    # completion cue wavs (play_sound)
+    (os.path.join(_SP, "LICENSE"), "."),        # About > View License
 ]
 
 # Modules imported lazily (inside functions) that PyInstaller's static

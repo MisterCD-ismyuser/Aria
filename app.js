@@ -80,7 +80,7 @@ import { initTracks } from './tracks.js';
 // Config & Router
 import * as config from './config.js';
 import { initTheme } from './theme.js';
-import { startRouter } from './router.js';
+import { startRouter, getCurrentRoute } from './router.js';
 
 // Player controls (mount as soon as DOM is ready)
 import { mountGlobalPlayer, applySavedPrefs } from './src/player/controls/global-bar.ts';
@@ -201,6 +201,13 @@ function onBridgeReady() {
                            // internally calls saveConfig() and would overwrite with stale defaults)
     initTheme();           // re-apply saved theme
     initFullscreen();      // fullscreen mode + F11 + mouse edge detection
+    // Deep-link reloads skip the home page, so the home loader never hides.
+    // Hide the splash once the bridge/theme are ready for any non-home route.
+    const route = getCurrentRoute();
+    if (route && route !== '/' && route !== '' && route !== '/home') {
+        import('./src/ui/home-ui.js').then(m => m.hideLoadingScreen()).catch(() => {});
+    }
+    import('./src/ui/onboarding.ts').then(m => m.maybeStartOnboarding()).catch(() => {});
     } catch(e) {
         console.log("[aria-player] onBridgeReady error:", e.message, new Error().stack);
     }

@@ -759,6 +759,29 @@ export function askImportOptions(folderPath) {
                 countEl.textContent = `${count} audio file${count === 1 ? '' : 's'} found in this folder.`;
             }).catch(() => {});
         }
+        const coverRow = $('musicbrainz-cover-art-row');
+        const coverLabel = $('musicbrainz-cover-label');
+        const coverCheck = $('musicbrainz-cover-alongside');
+        const coverNote = $('musicbrainz-cover-custom-note');
+        if (coverRow && coverLabel && coverCheck && coverNote) {
+            coverRow.style.display = '';
+            const customPath = config.get('album_art_custom_path', '');
+            if (customPath) {
+                coverLabel.style.display = 'none';
+                coverNote.style.display = '';
+                coverCheck.checked = false;
+            } else {
+                coverLabel.style.display = 'flex';
+                coverNote.style.display = 'none';
+                coverCheck.checked = !!config.get('album_art_alongside', false);
+                coverCheck.onchange = () => {
+                    const alongside = !!coverCheck.checked;
+                    bridge.setAlbumArtSetting(alongside);
+                    config.set('album_art_alongside', alongside);
+                    config.set('album_art_custom_path', '');
+                };
+            }
+        }
         $('musicbrainz-enable').onclick = () => { cleanup(); resolve({ scope: 'full' }); };
         $('musicbrainz-skip').onclick = () => { cleanup(); resolve({ scope: 'none' }); };
         closeOnOutsideClick(modal, () => { cleanup(); resolve({ scope: 'none' }); });
@@ -814,30 +837,51 @@ document.addEventListener('audiobooks-changed', () => {
 
 // ── Library Tab Buttons ──
 
+export function importMusicFolderPath(path, scope = 'none') {
+    if (!path) return;
+    const roots = config.get('library_folders', []);
+    if (!roots.includes(path)) {
+        roots.push(path);
+        config.set('library_folders', roots);
+        renderFolders();
+    }
+    startScanPoll();
+    bridge.importFolder(path, scope, _minDurationFilter(), true);
+}
+
 export async function pickAndImportMusicFolder(btn) {
     if (btn) {
         btn.disabled = true;
         const label = btn.querySelector('span');
-        const orig = label.textContent;
-        label.textContent = 'Choosing folder...';
+        if (label) label.textContent = 'Choosing folder...';
     }
     try {
         const path = await bridge.pickFolder();
-        if (!path) { if (btn) { btn.disabled = false; btn.querySelector('span').textContent = 'Add Folder'; } return; }
+        if (!path) {
+            if (btn) {
+                btn.disabled = false;
+                const label = btn.querySelector('span');
+                if (label) label.textContent = 'Add Folder';
+            }
+            return;
+        }
         const roots = config.get('library_folders', []);
         if (!roots.includes(path)) {
             roots.push(path);
             config.set('library_folders', roots);
             renderFolders();
         }
-        if (btn) btn.querySelector('span').textContent = 'Importing...';
-        startScanPoll();
+        if (btn) {
+            const label = btn.querySelector('span');
+            if (label) label.textContent = 'Importing...';
+        }
         const { scope } = await askImportOptions(path);
-        bridge.importFolder(path, scope, _minDurationFilter(), true);
+        importMusicFolderPath(path, scope);
     } catch (_) {}
     if (btn) {
         btn.disabled = false;
-        btn.querySelector('span').textContent = 'Add Folder';
+        const label = btn.querySelector('span');
+        if (label) label.textContent = 'Add Folder';
     }
 }
 

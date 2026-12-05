@@ -160,10 +160,12 @@ export function applyThemeImmediate(name) {
         try {
             const custom = config.get(CUSTOM_THEME_KEY, {});
             CUSTOM_VAR_KEYS.forEach(k => { if (custom[k]) root.style.setProperty(k, custom[k]); });
-            // Custom palettes don't carry --accent-hover (it isn't a custom
-            // var), so derive a matching lighter hover from the custom accent
-            // - otherwise hover effects (play button, etc.) fall back to Aria's.
-            if (!custom['--accent-hover']) {
+            // Custom palettes may carry a persisted --accent-hover. Older
+            // palettes don't, so derive a matching lighter hover from the
+            // custom accent instead.
+            if (custom['--accent-hover']) {
+                root.style.setProperty('--accent-hover', custom['--accent-hover']);
+            } else {
                 const accent = custom['--accent'] || root.style.getPropertyValue('--accent') || '#66b3ff';
                 root.style.setProperty('--accent-hover', lightenHex(accent, 0.2));
             }
