@@ -220,6 +220,11 @@ body:not(.theme-ready) {
 }
 
 /* ── Buttons ── */
+.btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
 .btn {
     padding: 6px 12px;
     border-radius: var(--radius-sm);
@@ -264,6 +269,14 @@ body:not(.theme-ready) {
 
 .btn-primary:hover {
     background: #e0e0e0;
+}
+
+#update-modal-footer .btn,
+#update-modal-footer .btn.btn-primary {
+    width: auto !important;
+    min-width: auto !important;
+    padding: 6px 14px !important;
+    gap: 6px !important;
 }
 
 .icon-btn {
@@ -3267,15 +3280,15 @@ body.fullscreen-mode #fullscreen-btn-wrap {
     font-weight: 700;
 }
 
-/* Tiny pop on the single main word currently at the playback position. A
-   brief 3% pulse that returns to rest, so it never shifts layout. */
+/* Pop on the single word currently at the playback position. A brief
+   scale pulse that returns to rest, so it never shifts layout. */
 .lyrics-word-pop,
 .viz-word-pop {
-    animation: lyrics-word-pop 0.12s ease-out !important;
+    animation: lyrics-word-pop 0.18s ease-out !important;
 }
 @keyframes lyrics-word-pop {
     0% { transform: scale(1); }
-    50% { transform: scale(1.03); }
+    50% { transform: scale(1.10); }
     100% { transform: scale(1); }
 }
 

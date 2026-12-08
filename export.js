@@ -27,6 +27,16 @@ const ENHANCED_MAP = { lrc:'lrc_enhanced', ttml:'ttml_karaoke', vtt:'vtt_karaoke
 // Base format -> plain variant (used when per-word timing is off)
 const PLAIN_MAP = { lrc:'lrc', ttml:'ttml', vtt:'vtt', srt:'srt', srv1:'srv1', srv2:'srv2', srv3:'srv3', json:'json', json3:'json3', audacity:'audacity', lyricsfile:'lyricsfile', txt:'txt' };
 
+function lyricsMetadata(durationMs) {
+  const track = getPlayerState().track || {};
+  return {
+    title: track.title || S.audioFilename || S.lyricsFilename || '',
+    artist: track.artist || '',
+    album: track.album || '',
+    durationMs: durationMs || track.durationMs || 0,
+  };
+}
+
 window.addEventListener('unhandledrejection', (e) => console.error('[aria-player] unhandled rejection', e.reason, e.reason?.stack));
 
 // Background vocals are only representable in TTML. When the current lyrics
@@ -158,12 +168,11 @@ function finishExport(exportLines, targetFormat, isQuick) {
   const autoEmpty = false;
   const ext = EXT_MAP[targetFormat] || 'txt';
   
-  let finalBaseName = S.originalFilename;
-  if (S.audioFilename && S.lyricsFilename && S.audioFilename !== S.lyricsFilename) {
-      finalBaseName = `${S.audioFilename} - ${S.lyricsFilename}`;
-  } else {
-      finalBaseName = S.audioFilename || S.lyricsFilename || "lyrics";
-  }
+  const stripExt = value => String(value || '').replace(/\.[^/.]+$/, '');
+  const finalBaseName = stripExt(S.audioFullname || S.audioFilename)
+      || stripExt(S.originalFilename)
+      || stripExt(S.lyricsFilename)
+      || 'lyrics';
 
   let name = `${finalBaseName}.${ext}`;
   if (targetFormat === 'audacity') {
@@ -172,7 +181,7 @@ function finishExport(exportLines, targetFormat, isQuick) {
       name = `${finalBaseName} - Audacity Label (Words).txt`;
   }
   const dur = getPlayerState().track?.durationMs || 0;
-  downloadFile(exportAs(exportLines, targetFormat, dur, { autoEmptyLines: autoEmpty }), name);
+  downloadFile(exportAs(exportLines, targetFormat, dur, { autoEmptyLines: autoEmpty, metadata: lyricsMetadata(dur) }), name);
   } catch(e) { console.error('[aria-player] finishExport error', e, e.stack); }
 }
 
@@ -228,16 +237,17 @@ async function doSaveToAudioDir(format, existingPath) {
     // Remember the saved format so later saves follow it.
     setSelectorFormat(BASE_FORMAT_MAP[format] || format);
     const dur = getPlayerState().track?.durationMs || 0;
+    const metadata = lyricsMetadata(dur);
     const content = exportAs(
         S.lines.map(l => ({ startMs: l.startMs, endMs: l.endMs, text: l.text, words: l.words })),
-        format, dur, { autoEmptyLines: false }
+        format, dur, { autoEmptyLines: false, metadata }
     );
     const dir = audioPath.substring(0, audioPath.lastIndexOf('/'));
     // Derive the base name from the audio filename (fall back to the audio
     // path's basename if the editor hasn't recorded one).
     const audioBase = audioPath.split('/').pop() || '';
     const audioNameNoExt = audioBase.includes('.') ? audioBase.substring(0, audioBase.lastIndexOf('.')) : audioBase;
-    const baseName = S.audioFullname || S.audioFilename || audioNameNoExt || 'lyrics';
+    const baseName = S.audioFullname || audioNameNoExt || S.audioFilename || 'lyrics';
     const baseNoExt = baseName.includes('.') ? baseName.substring(0, baseName.lastIndexOf('.')) : baseName;
     const outPath = dir + '/' + baseNoExt + '.' + (EXT_MAP[format] || 'lrc');
 
@@ -274,7 +284,7 @@ async function doSaveToAudioDir(format, existingPath) {
                 text: translations[i],
             }));
             let formatContent = '';
-            try { formatContent = exportAs(cues, format, dur, { autoEmptyLines: false }); } catch (e) {}
+            try { formatContent = exportAs(cues, format, dur, { autoEmptyLines: false, metadata: lyricsMetadata(dur) }); } catch (e) {}
             saveLyricsTranslation(songId, transContent, sidecarPath, formatContent);
         } else {
             clearLyricsTranslation(songId, audioPath, () => {});

@@ -407,6 +407,7 @@ setTimeout(function(){
                                 <input type="file" id="input-audio" accept="audio/*,video/*,.mp3,.wav,.ogg,.m4a,.mp4,.webm" hidden>
                                 <button class="btn tool-btn" id="btn-load-lyrics"><i class="fas fa-file-alt"></i> <span>Load Lyrics</span></button>
                                 <input type="file" id="input-lyrics" accept=".lrc,.srt,.vtt,.txt,.json,.xml,.ttml,.lyricsfile,.srv1,.srv2,.srv3" hidden>
+                                <button class="btn tool-btn" id="btn-lrclib-upload" title="Upload saved lyrics to LRCLIB"><i class="fas fa-cloud-arrow-up"></i> <span>Upload</span></button>
                             </div>
                             <div style="display:flex; align-items:center; justify-self:center; gap:6px;">
                                 <div class="nudge-group" title="Shift Time: Adjust timings for selected lines or all lines">
@@ -808,6 +809,57 @@ setTimeout(function(){
                 <div style="font-size: calc(12px + var(--font-offset)); font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:10px;">Or Paste Lyrics</div>
                 <textarea id="lrclib-paste" placeholder="Paste LRC, SRT, VTT, or plain lyrics here..." rows="6" style="width:100%; padding:10px 12px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:6px; font-size: calc(13px + var(--font-offset)); font-family:monospace; resize:vertical; outline:none; box-sizing:border-box;"></textarea>
                 <button class="btn btn-primary" id="lrclib-load-paste" style="width:100%; margin-top:8px;"><i class="fas fa-paste"></i> Load Pasted Lyrics</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LRCLIB Upload Modal -->
+    <div class="modal-overlay" id="lrclib-upload-modal" style="display:none">
+        <div class="modal-box" style="width: 680px; max-width: 94vw; max-height: 90vh; display:flex; flex-direction:column;">
+            <div class="modal-header">
+                <h3 style="margin:0;"><i class="fas fa-cloud-arrow-up" style="color:var(--accent);"></i> Upload to LRCLIB</h3>
+                <button class="icon-btn" id="lrclib-upload-close"><i class="fas fa-times"></i></button>
+            </div>
+            <div id="lrclib-upload-body" style="overflow-y:auto; padding:0 24px 16px; display:flex; flex-direction:column; gap:12px; flex:1 1 auto; min-height:0;">
+                <div id="lrclib-upload-blocker" style="display:none; background:#2d1111; border:1px solid #e74c3c; border-radius:6px; padding:10px 12px; color:#f5b7b1; font-size:calc(12px + var(--font-offset)); line-height:1.5;"></div>
+                <div id="lrclib-upload-file-row" style="display:none; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; padding:10px 12px;">
+                    <label style="display:flex; align-items:center; gap:8px; font-size:calc(12px + var(--font-offset)); color:var(--text-muted);">
+                        <span>Saved lyrics file</span>
+                        <select id="lrclib-upload-file" style="flex:1; min-width:0; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:4px; padding:5px 7px; font-size:calc(12px + var(--font-offset)); outline:none;"></select>
+                    </label>
+                    <div id="lrclib-upload-file-meta" style="margin-top:6px; font-size:calc(11px + var(--font-offset)); color:var(--text-muted);"></div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <label style="display:flex; flex-direction:column; gap:4px; font-size:calc(12px + var(--font-offset)); color:var(--text-muted);">Title
+                        <input type="text" id="lrclib-upload-title" style="padding:8px 10px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:5px; font-size:calc(13px + var(--font-offset)); outline:none;">
+                    </label>
+                    <label style="display:flex; flex-direction:column; gap:4px; font-size:calc(12px + var(--font-offset)); color:var(--text-muted);">Artist
+                        <input type="text" id="lrclib-upload-artist" style="padding:8px 10px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:5px; font-size:calc(13px + var(--font-offset)); outline:none;">
+                    </label>
+                    <label style="display:flex; flex-direction:column; gap:4px; font-size:calc(12px + var(--font-offset)); color:var(--text-muted);">Album
+                        <input type="text" id="lrclib-upload-album" style="padding:8px 10px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:5px; font-size:calc(13px + var(--font-offset)); outline:none;">
+                    </label>
+                    <label style="display:flex; flex-direction:column; gap:4px; font-size:calc(12px + var(--font-offset)); color:var(--text-muted);">Duration (seconds)
+                        <input type="number" min="1" max="3600" step="1" id="lrclib-upload-duration" style="padding:8px 10px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:5px; font-size:calc(13px + var(--font-offset)); outline:none;">
+                    </label>
+                </div>
+                <div id="lrclib-upload-existing" style="display:none; background:#2d2410; border:1px solid #b8860b; border-radius:6px; padding:10px 12px; color:#f5d78e; font-size:calc(12px + var(--font-offset)); line-height:1.5;">
+                    <div id="lrclib-upload-existing-text"></div>
+                    <label style="display:flex; align-items:center; gap:8px; margin-top:8px; cursor:pointer;">
+                        <input type="checkbox" id="lrclib-upload-existing-confirm">
+                        <span>Publish a new revision anyway</span>
+                    </label>
+                </div>
+                <div>
+                    <div style="font-size:calc(11px + var(--font-offset)); font-weight:600; letter-spacing:0.04em; text-transform:uppercase; color:var(--text-muted); margin-bottom:6px;">Payload preview</div>
+                    <pre id="lrclib-upload-preview" style="margin:0; max-height:220px; overflow:auto; padding:10px 12px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); font-size:calc(11px + var(--font-offset)); line-height:1.45; white-space:pre-wrap; word-break:break-word; scrollbar-width:thin; scrollbar-color:var(--border) transparent;"></pre>
+                </div>
+                <p style="margin:0; font-size:calc(11px + var(--font-offset)); color:var(--text-muted); line-height:1.4;">The lyrics will be published publicly to LRCLIB. Only LRC and LRCLIB (.lyricsfile) files are accepted.</p>
+                <div id="lrclib-upload-status" style="display:none; font-size:calc(12px + var(--font-offset)); color:var(--text-muted); line-height:1.5;"></div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; padding:12px 24px; border-top:1px solid var(--border);">
+                <button class="btn" id="lrclib-upload-cancel">Cancel</button>
+                <button class="btn btn-primary" id="lrclib-upload-publish" disabled><i class="fas fa-cloud-arrow-up"></i> Upload</button>
             </div>
         </div>
     </div>
@@ -1557,7 +1609,7 @@ setTimeout(function(){
                             <input type="checkbox" id="bg-dim-shrink" style="cursor:pointer;">
                             <div>
                                 <div>Dim and shrink bg lyrics when not active</div>
-                                <div style="font-size: calc(11px + var(--font-offset)); color:var(--text-muted); margin-top:2px;">When off, background vocals render like main lyrics and share their pop behavior.</div>
+                                <div style="font-size: calc(11px + var(--font-offset)); color:var(--text-muted); margin-top:2px;">Background vocals still use Pop or Bump while highlighted. This only controls the idle shrink.</div>
                             </div>
                         </div>
                         <div style="display:flex; align-items:center; gap:8px; margin-top:10px; padding:8px 12px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; font-size: calc(14px + var(--font-offset)); color:var(--text-main);">
@@ -1886,7 +1938,18 @@ setTimeout(function(){
                             <button class="btn" id="settings-open-thanks" style="padding:8px 14px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; font-size:calc(13px + var(--font-offset));">
                                 <i class="fas fa-heart" style="margin-right:6px; color:#e5484d;"></i> Attributions
                             </button>
+                            <button class="btn" id="settings-check-updates" style="padding:8px 14px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; font-size:calc(13px + var(--font-offset));">
+                                <i class="fas fa-rotate" style="margin-right:6px; color:var(--accent);"></i> Check for Updates
+                            </button>
+                            <button class="btn" id="settings-whats-new" style="padding:8px 14px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer; font-size:calc(13px + var(--font-offset));">
+                                <i class="fas fa-sparkles" style="margin-right:6px; color:var(--accent);"></i> What's New
+                            </button>
                         </div>
+                        <div id="settings-update-status" style="margin-top:12px; font-size:calc(12px + var(--font-offset)); color:var(--text-muted);"></div>
+                        <label style="display:flex; align-items:center; gap:8px; margin-top:10px; font-size:calc(12px + var(--font-offset)); color:var(--text-main); cursor:pointer;">
+                            <input type="checkbox" id="settings-auto-update-check">
+                            <span>Check for updates automatically</span>
+                        </label>
                     </div>
 
 

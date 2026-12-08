@@ -191,7 +191,10 @@ export function loadAudioFromPath(path) {
     import('./src/player/service.ts').then(svc => {
         svc.loadTrack(path, true, onEditor);
     });
-    S.audioFilename = path.split('/').pop().split('\\').pop();
+    const fullName = path.split('/').pop().split('\\').pop();
+    S.audioFilename = fullName.replace(/\.[^/.]+$/, '');
+    S.audioFullname = fullName;
+    S.originalFilename = S.audioFilename;
     document.dispatchEvent(new Event('audio-loaded'));
 }
 

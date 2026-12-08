@@ -7,7 +7,7 @@ export function detectFormat(filename, content) {
   if (t.includes('<transcript')) return 'srv1';
   if (t.includes('<timedtext') && t.includes('format="3"')) return 'srv3';
   if (t.includes('<timedtext')) return 'srv2';
-  if (t.includes('version: "1.0"') && t.includes('lines:')) return 'lyricsfile';
+  if ((t.includes('version: "1.0"') || t.includes("version: '1.0'")) && t.includes('lines:')) return 'lyricsfile';
   if (filename.endsWith('.srt')) return 'srt';
   if (filename.endsWith('.vtt')) return 'vtt';
   if (filename.endsWith('.json')) return 'json';
@@ -607,6 +607,17 @@ export function parseSRV23(content) {
   return cues;
 }
 
+function stripLyricsFileQuotes(raw) {
+  let value = String(raw || '').trim();
+  if (value.startsWith('"') && value.endsWith('"')) {
+    return value.slice(1, -1).replace(/\\"/g, '"');
+  }
+  if (value.startsWith("'") && value.endsWith("'")) {
+    return value.slice(1, -1).replace(/''/g, "'");
+  }
+  return value;
+}
+
 export function parseLyricsFile(content) {
   const cues = [];
   
@@ -625,9 +636,7 @@ export function parseLyricsFile(content) {
     // Extract line text
     const textMatch = block.match(/  - text:\s*(.*)/);
     let text = textMatch ? textMatch[1].trim() : "";
-    if (text.startsWith('"') && text.endsWith('"')) {
-      text = text.substring(1, text.length - 1).replace(/\\"/g, '"');
-    }
+    text = stripLyricsFileQuotes(text);
 
     // Line-level timestamps (usually indented less than words, e.g. 4 spaces)
     const lineStartMatch = block.match(/\n\s{2,6}start_ms:\s*(\d+)/);
@@ -649,12 +658,7 @@ export function parseLyricsFile(content) {
         const wLines = wBlock.split('\n');
         const wTextMatch = wLines[0].match(/-\s+text:\s*(.*)/);
         let wTextRaw = wTextMatch ? wTextMatch[1] : ""; 
-        let wText = wTextRaw.trim();
-        
-        if (wText.startsWith('"') && wText.endsWith('"')) {
-          const insideQuotes = wTextRaw.match(/"(.*)"/);
-          wText = insideQuotes ? insideQuotes[1].replace(/\\"/g, '"') : wText.substring(1, wText.length - 1).replace(/\\"/g, '"');
-        }
+        let wText = stripLyricsFileQuotes(wTextRaw);
         
         const wStartMatch = wBlock.match(/start_ms:\s*(\d+)/);
         const wEndMatch = wBlock.match(/end_ms:\s*(\d+)/);
@@ -1014,15 +1018,19 @@ export function exportAs(cues, format, durationMs, options = {}) {
       cues: exportCues.map(c => ({ startMs: c.startMs, endMs: c.endMs, text: c.text, words: c.words })) 
     }, null, 2);
     case 'json3': return stringifyJSON3(exportCues);
-    case 'lyricsfile': return stringifyLyricsFile(exportCues, durationMs);
+    case 'lyricsfile': return stringifyLyricsFile(exportCues, durationMs, options.metadata);
     case 'txt': return stringifyTXT(exportCues);
     case 'audacity': return stringifyAudacity(exportCues, false);
     default: return '';
   }
 }
 
-export function stringifyLyricsFile(cues, durationMs) {
-  let yaml = `version: "1.0"\nmetadata:\n  title: ""\n  artist: ""\n  instrumental: false\n  album: ""\n  duration_ms: ${Math.round(durationMs || 0)}\nlines:\n`;
+export function stringifyLyricsFile(cues, durationMs, metadata = {}) {
+  const title = metadata.title || '';
+  const artist = metadata.artist || '';
+  const album = metadata.album || '';
+  const totalMs = Math.round(durationMs || metadata.durationMs || 0);
+  let yaml = `version: "1.0"\nmetadata:\n  title: ${JSON.stringify(title)}\n  artist: ${JSON.stringify(artist)}\n  instrumental: false\n  album: ${JSON.stringify(album)}\n  duration_ms: ${totalMs}\nlines:\n`;
   cues.forEach(c => {
     const cleanText = c.text.replace(/\s+/g, ' ').trim();
     yaml += `  - text: "${cleanText.replace(/"/g, '\\"')}"\n`;

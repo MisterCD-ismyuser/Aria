@@ -1023,10 +1023,97 @@ export function fetchLRCLib(id) {
     });
 }
 
+export function publishLRCLib(payload) {
+    if (!isReady() || !window.bridge.publish_lrclib) {
+        return Promise.resolve(JSON.stringify({ ok: false, status: 0, body: "Bridge not ready" }));
+    }
+    const jobId = "pub-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+    return new Promise((resolve) => {
+        _pendingLRCLibPublishes.set(jobId, resolve);
+        try {
+            window.bridge.publish_lrclib(JSON.stringify({ ...payload, job_id: jobId }));
+        } catch (e) {
+            _pendingLRCLibPublishes.delete(jobId);
+            resolve(JSON.stringify({ ok: false, status: 0, body: String(e) }));
+        }
+    });
+}
+
+export function checkForUpdates() {
+    if (!isReady() || !window.bridge.check_for_updates) {
+        return Promise.resolve(JSON.stringify({ ok: false, error: "Automatic updates are not available in this build." }));
+    }
+    return new Promise((resolve) => {
+        _pendingUpdateCheck = { resolve };
+        try {
+            window.bridge.check_for_updates();
+        } catch (e) {
+            _pendingUpdateCheck = null;
+            resolve(JSON.stringify({ ok: false, error: String(e) }));
+        }
+    });
+}
+
+export function getUpdateNotes(version) {
+    if (!isReady() || !window.bridge.get_update_notes) {
+        return Promise.resolve(JSON.stringify({ ok: false, error: "Update notes are not available." }));
+    }
+    const key = String(version || "");
+    return new Promise((resolve) => {
+        _pendingUpdateNotes.set(key, resolve);
+        try {
+            window.bridge.get_update_notes(key);
+        } catch (e) {
+            _pendingUpdateNotes.delete(key);
+            resolve(JSON.stringify({ ok: false, error: String(e) }));
+        }
+    });
+}
+
+export function installUpdate(onProgress) {
+    if (!isReady() || !window.bridge.install_update) {
+        return {
+            jobId: "",
+            promise: Promise.resolve(JSON.stringify({ ok: false, error: "Automatic updates are not available in this build." })),
+        };
+    }
+    const jobId = "upd-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+    const promise = new Promise((resolve) => {
+        _pendingUpdateInstalls.set(jobId, { resolve, onProgress });
+        try {
+            window.bridge.install_update(JSON.stringify({ job_id: jobId }));
+        } catch (e) {
+            _pendingUpdateInstalls.delete(jobId);
+            resolve(JSON.stringify({ ok: false, error: String(e) }));
+        }
+    });
+    return { jobId, promise };
+}
+
+export function cancelUpdate(jobId) {
+    if (!isReady() || !window.bridge.cancel_update || !jobId) return;
+    try { window.bridge.cancel_update(String(jobId)); } catch (_) {}
+}
+
+export function restartForUpdate() {
+    if (!isReady() || !window.bridge.restart_for_update) {
+        return Promise.resolve(JSON.stringify({ ok: false, error: "Restart is not available." }));
+    }
+    try {
+        return Promise.resolve(window.bridge.restart_for_update());
+    } catch (e) {
+        return Promise.resolve(JSON.stringify({ ok: false, error: String(e) }));
+    }
+}
+
 // LRCLIB async result listener - resolves pending Promises when Python emits results
 const _pendingLRCLibSearches = new Map();
 const _pendingLRCLibRecords = new Map();
+const _pendingLRCLibPublishes = new Map();
 const _pendingRadioFetches = new Map();
+let _pendingUpdateCheck = null;
+const _pendingUpdateNotes = new Map();
+const _pendingUpdateInstalls = new Map();
 
 function _connectLRCLibSignal() {
     if (!isReady() || !window.bridge.lrclib_result) return;
@@ -1043,6 +1130,52 @@ function _connectLRCLibSignal() {
             if (resolve) {
                 _pendingLRCLibRecords.delete(String(id));
                 resolve(result || "{}");
+            }
+        });
+    }
+    if (window.bridge.lrclib_publish_result) {
+        window.bridge.lrclib_publish_result.connect((jobId, result) => {
+            const resolve = _pendingLRCLibPublishes.get(String(jobId));
+            if (resolve) {
+                _pendingLRCLibPublishes.delete(String(jobId));
+                resolve(result || "{}");
+            }
+        });
+    }
+}
+
+function _connectUpdateSignals() {
+    if (!isReady()) return;
+    if (window.bridge.update_check_result) {
+        window.bridge.update_check_result.connect((result) => {
+            const pending = _pendingUpdateCheck;
+            _pendingUpdateCheck = null;
+            if (pending) pending.resolve(result || '{"ok":false}');
+        });
+    }
+    if (window.bridge.update_notes_result) {
+        window.bridge.update_notes_result.connect((version, result) => {
+            const resolve = _pendingUpdateNotes.get(String(version));
+            if (resolve) {
+                _pendingUpdateNotes.delete(String(version));
+                resolve(result || '{"ok":false}');
+            }
+        });
+    }
+    if (window.bridge.update_progress) {
+        window.bridge.update_progress.connect((jobId, downloaded, total) => {
+            const entry = _pendingUpdateInstalls.get(String(jobId));
+            if (entry && typeof entry.onProgress === 'function') {
+                entry.onProgress(Number(downloaded) || 0, Number(total) || 0);
+            }
+        });
+    }
+    if (window.bridge.update_result) {
+        window.bridge.update_result.connect((jobId, result) => {
+            const entry = _pendingUpdateInstalls.get(String(jobId));
+            if (entry) {
+                _pendingUpdateInstalls.delete(String(jobId));
+                entry.resolve(result || '{"ok":false}');
             }
         });
     }
@@ -1063,10 +1196,12 @@ function _connectRadioSignal() {
 if (isReady()) {
     _connectLRCLibSignal();
     _connectRadioSignal();
+    _connectUpdateSignals();
 } else {
     document.addEventListener('bridge-ready', () => {
         _connectLRCLibSignal();
         _connectRadioSignal();
+        _connectUpdateSignals();
     }, { once: true });
 }
 

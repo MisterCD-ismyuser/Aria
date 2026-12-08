@@ -63,6 +63,7 @@ hiddenimports = [
     "app.cd.rip",
     "app.open_files",
     "app.diagnostics",
+    "app.updater",
     # Book/PDF conversion deps are imported lazily inside extractors.
     "fitz",
     "pymupdf",

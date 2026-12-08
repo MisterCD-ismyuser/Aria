@@ -69,6 +69,8 @@ import './import-export.js';
 import './tools.js';
 import './editing.js';
 import './ui.js';
+import './src/ui/lrclib-upload.ts';
+import './src/ui/updater.ts';
 import './init.js';
 import './timeline.js';
 import './drag.js';
