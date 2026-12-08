@@ -210,7 +210,7 @@
         save_config: function () {},
         load_themes: function () { return '[]'; },
         save_themes: function () {},
-        get_app_version: function () { return '1.2.0 demo'; },
+        get_app_version: function () { return '1.3.0 demo'; },
         get_cpu_count: function () { return 8; },
         get_http_port: function () {
             if (location.port) return Number(location.port);
