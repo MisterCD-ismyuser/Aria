@@ -1371,6 +1371,11 @@ class WebBridge(QObject):
     player_event = pyqtSignal(str, "QVariant")  # (event_name, payload_dict)
     lrclib_result = pyqtSignal(str, str)        # (query, json_results)
     lrclib_record_result = pyqtSignal(str, str) # (id, json_record)
+    lrclib_publish_result = pyqtSignal(str, str) # (job_id, json_result)
+    update_check_result = pyqtSignal(str)
+    update_notes_result = pyqtSignal(str, str)
+    update_progress = pyqtSignal(str, int, int)
+    update_result = pyqtSignal(str, str)
     # Translation pipeline progress (JSON: {"phase": "download", ...} or
     # {"phase": "translate", "current": N, "total": M}).
     model_download_progress = pyqtSignal(str)
@@ -1459,6 +1464,8 @@ class WebBridge(QObject):
         self._app_backup_active = False
         self._app_backup_state_lock = threading.Lock()
         self._pending_native_drops: list[str] = []
+        self._update_cancel_lock = threading.Lock()
+        self._update_cancels: dict[str, threading.Event] = {}
 
         # Config cache + debounced writer. JS calls save_config with partial
         # blobs (e.g. {volume: 0.5}); we merge into the cache and write
@@ -6105,6 +6112,168 @@ class WebBridge(QObject):
             self.lrclib_record_result.emit(str(rid), result)
 
         threading.Thread(target=_fetch, daemon=True).start()
+
+    @pyqtSlot(str)
+    def publish_lrclib(self, json_args):
+        import hashlib
+        import threading
+        import urllib.error
+        import urllib.request
+
+        try:
+            args = json.loads(json_args or "{}")
+        except Exception as e:
+            print(f"[LRCLIB] invalid publish payload: {e}", flush=True)
+            return
+
+        job_id = str(args.get("job_id") or "")
+
+        def _publish():
+            try:
+                challenge_req = urllib.request.Request(
+                    "https://lrclib.net/api/request-challenge",
+                    data=b"",
+                    headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(challenge_req, timeout=20) as resp:
+                    challenge = json.loads(resp.read().decode("utf-8"))
+                prefix = str(challenge.get("prefix") or "")
+                target = bytes.fromhex(str(challenge.get("target") or ""))
+                if not prefix or not target:
+                    raise ValueError("Invalid challenge response")
+                nonce = 0
+                while True:
+                    digest = hashlib.sha256((prefix + str(nonce)).encode("utf-8")).digest()
+                    if digest <= target:
+                        break
+                    nonce += 1
+                payload = {
+                    "trackName": str(args.get("trackName") or ""),
+                    "artistName": str(args.get("artistName") or ""),
+                    "albumName": str(args.get("albumName") or ""),
+                    "duration": int(args.get("duration") or 0),
+                }
+                for key in ("plainLyrics", "syncedLyrics", "lyricsfile"):
+                    value = args.get(key)
+                    if value:
+                        payload[key] = str(value)
+                publish_req = urllib.request.Request(
+                    "https://lrclib.net/api/publish",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={
+                        "User-Agent": USER_AGENT,
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                        "X-Publish-Token": f"{prefix}:{nonce}",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(publish_req, timeout=30) as resp:
+                    status = resp.status
+                    body = resp.read().decode("utf-8")
+                result = {"ok": 200 <= status < 300, "status": status, "body": body}
+            except urllib.error.HTTPError as e:
+                try:
+                    body = e.read().decode("utf-8")
+                except Exception:
+                    body = ""
+                result = {"ok": False, "status": e.code, "body": body}
+            except Exception as e:
+                result = {"ok": False, "status": 0, "body": str(e)}
+            print(f"[LRCLIB] publish {job_id}: status={result.get('status')}", flush=True)
+            self.lrclib_publish_result.emit(job_id, json.dumps(result))
+
+        threading.Thread(target=_publish, daemon=True).start()
+
+    @pyqtSlot()
+    def check_for_updates(self):
+        from app import updater
+
+        def _check():
+            try:
+                result = updater.check_for_update()
+            except Exception as e:
+                print(f"[Updater] check failed: {e}", flush=True)
+                result = {"ok": False, "error": str(e)}
+            self.update_check_result.emit(json.dumps(result))
+
+        threading.Thread(target=_check, daemon=True, name="update-check").start()
+
+    @pyqtSlot(str)
+    def get_update_notes(self, version):
+        from app import updater
+
+        key = str(version or "")
+
+        def _notes():
+            try:
+                result = updater.fetch_release_notes(key)
+            except Exception as e:
+                print(f"[Updater] notes failed: {e}", flush=True)
+                result = {"ok": False, "error": str(e)}
+            self.update_notes_result.emit(key, json.dumps(result))
+
+        threading.Thread(target=_notes, daemon=True, name="update-notes").start()
+
+    @pyqtSlot(str)
+    def install_update(self, json_args):
+        from app import updater
+
+        try:
+            args = json.loads(json_args or "{}")
+        except Exception as e:
+            print(f"[Updater] invalid install payload: {e}", flush=True)
+            return
+        job_id = str(args.get("job_id") or "")
+        cancel_event = threading.Event()
+        with self._update_cancel_lock:
+            self._update_cancels[job_id] = cancel_event
+
+        def _progress(downloaded, total):
+            self.update_progress.emit(job_id, int(downloaded or 0), int(total or 0))
+
+        def _install():
+            result = {"ok": False, "error": "Update failed."}
+            try:
+                result = updater.install_update(cancel_event=cancel_event, progress=_progress)
+                result["ok"] = True
+            except updater.UpdateCancelled:
+                result = {"ok": False, "cancelled": True, "error": "Update cancelled."}
+            except Exception as e:
+                print(f"[Updater] install failed: {e}", flush=True)
+                result = {"ok": False, "error": str(e)}
+            finally:
+                with self._update_cancel_lock:
+                    self._update_cancels.pop(job_id, None)
+            self.update_result.emit(job_id, json.dumps(result))
+
+        threading.Thread(target=_install, daemon=True, name="update-install").start()
+
+    @pyqtSlot(str)
+    def cancel_update(self, job_id):
+        with self._update_cancel_lock:
+            event = self._update_cancels.get(str(job_id or ""))
+        if event is not None:
+            event.set()
+
+    @pyqtSlot(result=str)
+    def restart_for_update(self):
+        try:
+            if self.editor_has_unsaved_work():
+                return json.dumps({"ok": False, "error": "Save or export your lyrics edits before restarting."})
+            if self.has_active_alarms():
+                return json.dumps({"ok": False, "error": "Disarm active alarms before restarting."})
+            from app import updater
+            updater.launch_after_exit()
+            from PyQt6.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app is not None:
+                QTimer.singleShot(250, app.quit)
+            return json.dumps({"ok": True})
+        except Exception as e:
+            print(f"[Updater] restart failed: {e}", flush=True)
+            return json.dumps({"ok": False, "error": str(e)})
 
     # ── Status ──
 

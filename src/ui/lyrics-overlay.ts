@@ -102,7 +102,7 @@ function currentDurationMs(): number {
 // Word motion effects: Pop (scale pulse) and Bump (vertical speed-bump) are
 // started shortly before each word's start and fire once per word. Cleared on
 // seek-back and on lyrics reload.
-const POP_LEAD_MS = 60;
+const POP_LEAD_MS = 90;
 // Bump peaks at 50% of its 0.295s animation, so start it ~148ms early to put
 // the top of the wave on the word's timing. Keep in sync with styles.css.
 const BUMP_LEAD_MS = 148;
@@ -115,7 +115,7 @@ let _wordPopMain = 'instant';
 let _wordPopBg = 'instant';
 let _bgDimShrink = true;
 let _wordPopEnabled = false;   // main words play Pop/Bump
-let _bgPopLikeMain = false;    // bg words play Pop (dim/shrink off) or Bump
+let _bgPopLikeMain = false;    // bg words play Pop or Bump
 
 // ── Lyrics scroll modes (Instant / Slide / Constant) ──
 let _scrollMode: 'instant' | 'slide' | 'constant' = 'instant';
@@ -228,7 +228,7 @@ function syncWordPopSettings(): void {
   _wordPopBg = config.get('word_pop_bg', 'instant') as string;
   _bgDimShrink = config.get('bg_dim_shrink', true) as boolean;
   _wordPopEnabled = _wordPopMain === 'pop' || _wordPopMain === 'bump';
-  _bgPopLikeMain = (_wordPopBg === 'pop' && !_bgDimShrink) || _wordPopBg === 'bump';
+  _bgPopLikeMain = _wordPopBg === 'pop' || _wordPopBg === 'bump';
 
   // Main words: grow instantly to 1.03 and stay while highlighted, or drop
   // the bold emphasis entirely when set to none.
@@ -476,6 +476,7 @@ export function mountLyricsOverlay(): void {
     applyHighlight(currentPositionMs());
     rerenderVizOverlay();
   });
+  document.addEventListener('bg-styling-changed', onBgStylingChanged);
   document.addEventListener('lyrics-scroll-changed', () => {
     syncLyricsScrollMode();
     syncFillLoop();
@@ -567,6 +568,7 @@ export function unmountLyricsOverlay(): void {
   if (_scrollResizeObserver) { _scrollResizeObserver.disconnect(); _scrollResizeObserver = null; }
   if (_scrollbarHandle) { _scrollbarHandle.destroy(); _scrollbarHandle = null; }
   document.removeEventListener('lyrics-data-changed', onLyricsDataChanged);
+  document.removeEventListener('bg-styling-changed', onBgStylingChanged);
   removePanel();
 }
 
@@ -1301,6 +1303,7 @@ function renderVizAllLines(): void {
   // Render word-level spans if available, otherwise plain text. With per-word
   // timing off (editor lyrics only), render each line as a single span.
   const perWord = usePerWordLyrics();
+  const bgStyling = bgStylingEnabled();
   body.innerHTML = lines.map((line: any, i: number) => {
     const words = perWord ? (line.words || []) : [];
     const isPerChar = words.length > 1 && words.every((w: any) => (w.text || '').trim().length <= 1);
@@ -1310,7 +1313,7 @@ function renderVizAllLines(): void {
       : '';
     if (words.length) {
       const wordsHtml = joinWordTokens(words, (w: any, wi: number) => {
-        return `<span class="viz-word${config.get('bg_vocals_enabled', true) && w.role === 'x-bg' ? ' viz-word-bg' : ''}${hasEmoji(w.text || '') ? ' has-emoji' : ''}" data-line="${i}" data-word="${wi}">${escHtml(w.text || '')}</span>`;
+        return `<span class="viz-word${bgStyling && w.role === 'x-bg' ? ' viz-word-bg' : ''}${hasEmoji(w.text || '') ? ' has-emoji' : ''}" data-line="${i}" data-word="${wi}">${escHtml(w.text || '')}</span>`;
       });
       return `<span class="viz-line${perCharCls}" data-line-idx="${i}">${wordsHtml}${transHtml}</span>`;
     }
@@ -1379,6 +1382,7 @@ function updateVizOverlay(positionMs: number): void {
     // (overlapping bg vocals from the next line highlight too). Words stay
     // highlighted once their start has passed and reset only when their own
     // group (main, or bg treated as its own line) finishes.
+    const bgStyling = bgStylingEnabled();
     for (let li = 0; li < lines.length; li++) {
       const line = lines[li];
       if (!line.words || !line.words.length) continue;
@@ -1388,14 +1392,15 @@ function updateVizOverlay(positionMs: number): void {
       const bgEnd = roleGroupEndMs(line, true);
       line.words.forEach((w: any, wi: number) => {
         const isBg = w.role === 'x-bg';
+        const styleBg = bgStyling && isBg;
         const groupEnd = isBg ? bgEnd : mainEnd;
         if (positionMs >= (w.startMs || 0) && positionMs < groupEnd) {
           const span = wordSpans[wi];
           if (span) {
             if (_wordFill && (_emojiMono || !hasEmoji(w.text || ''))) {
-              applyWordFillStyle(span, isBg, w.startMs || 0, w.endMs || 0, 'viz-word');
+              applyWordFillStyle(span, styleBg, w.startMs || 0, w.endMs || 0, 'viz-word');
             } else {
-              span.classList.add(isBg ? 'viz-word-bg-active' : 'viz-word-active');
+              span.classList.add(styleBg ? 'viz-word-bg-active' : 'viz-word-active');
             }
           }
         }
@@ -1888,10 +1893,23 @@ function findActiveLineIndex(lines: any[], positionMs: number, perWord: boolean)
   return idx;
 }
 
+function isCurrentTrackInEditor(): boolean {
+  const track = getPlayerState().track;
+  if (!track) return false;
+  const trackBase = String(track.path || '').split(/[\\/]/).pop() || '';
+  if (!trackBase) return false;
+  return (!!S.audioFullname && S.audioFullname === trackBase)
+    || (!!S.audioFilename && S.audioFilename === trackBase);
+}
+
+function bgStylingEnabled(): boolean {
+  return !isCurrentTrackInEditor() || !!config.get('bg_vocals_enabled', true);
+}
+
 // A line is a full background-vocal line: every word is bg, or (for wordless
 // lines) the whole text is wrapped in parens.
 function lineIsFullBg(line: any): boolean {
-  if (!config.get('bg_vocals_enabled', true)) return false;
+  if (!bgStylingEnabled()) return false;
   if (line.words && line.words.length > 0) {
     return line.words.every((w: any) => w.role === 'x-bg');
   }
@@ -2285,13 +2303,14 @@ function renderContent(): void {
     return;
   }
   const perWord = usePerWordLyrics();
+  const bgStyling = bgStylingEnabled();
   const html = lines.map((line: any, lineIdx: number) => {
     const words = perWord ? (line.words || []) : [];
     const isPerChar = words.length > 1 && words.every((w: any) => (w.text || '').trim().length <= 1);
     const perCharCls = isPerChar ? ' lyrics-line-per-char' : '';
     const wordsHtml = words.length
       ? joinWordTokens(words, (w: any, wi: number) => {
-          return `<span class="lyrics-word${config.get('bg_vocals_enabled', true) && w.role === 'x-bg' ? ' lyrics-word-bg' : ''}${hasEmoji(w.text || '') ? ' has-emoji' : ''}" data-line="${lineIdx}" data-word="${wi}">${escHtml(w.text || '')}</span>`;
+          return `<span class="lyrics-word${bgStyling && w.role === 'x-bg' ? ' lyrics-word-bg' : ''}${hasEmoji(w.text || '') ? ' has-emoji' : ''}" data-line="${lineIdx}" data-word="${wi}">${escHtml(w.text || '')}</span>`;
         })
       : `<span class="lyrics-word${!perWord && lineIsFullBg(line) ? ' lyrics-word-bg' : ''}">${escHtml(line.text || '')}</span>`;
     const transHtml = (_translationEnabled && _translationLines && _translationLines[lineIdx])
@@ -2389,6 +2408,7 @@ function applyHighlight(positionMs: number): void {
   // highlighted once their start has passed and only reset when their own
   // group (main words of the line, or bg words treated as their own line)
   // finishes.
+  const bgStyling = bgStylingEnabled();
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line.words || !line.words.length) continue;
@@ -2399,14 +2419,15 @@ function applyHighlight(positionMs: number): void {
     const bgEnd = roleGroupEndMs(line, true);
     line.words.forEach((w: any, wi: number) => {
       const isBg = w.role === 'x-bg';
+      const styleBg = bgStyling && isBg;
       const groupEnd = isBg ? bgEnd : mainEnd;
       if (positionMs >= (w.startMs || 0) && positionMs < groupEnd) {
         const span = wordSpans[wi];
         if (span) {
           if (_wordFill && (_emojiMono || !hasEmoji(w.text || ''))) {
-            applyWordFillStyle(span, isBg, w.startMs || 0, w.endMs || 0, 'lyrics-word');
+            applyWordFillStyle(span, styleBg, w.startMs || 0, w.endMs || 0, 'lyrics-word');
           } else {
-            span.classList.add(isBg ? 'lyrics-word-bg-active' : 'lyrics-word-active');
+            span.classList.add(styleBg ? 'lyrics-word-bg-active' : 'lyrics-word-active');
           }
         }
       }
@@ -2515,6 +2536,12 @@ function onPlayerStateChange(s: { positionMs: number; track: any; isPlaying?: bo
     if (_bodyEl) applyHighlight(s.positionMs || 0);
     if (_isVisualizer && _location === 'bottom') updateVizOverlay(s.positionMs || 0);
   }
+}
+
+function onBgStylingChanged(): void {
+  if (_cdLyricsMode || _isCustomMode) return;
+  renderContent();
+  rerenderVizOverlay();
 }
 
 function onLyricsDataChanged(): void {

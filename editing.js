@@ -653,6 +653,7 @@ $('btn-toggle-highlight').onclick = async () => {
 $('bg-toggle').onchange = async () => {
     const checked = $('bg-toggle').checked;
     config.set('bg_vocals_enabled', checked);
+    document.dispatchEvent(new CustomEvent('bg-styling-changed'));
     const {renderTimeline}=await import('./script.js');
     renderTimeline();
     import('./export.js').then(m => m.syncFormatSelector()).catch(() => {});
