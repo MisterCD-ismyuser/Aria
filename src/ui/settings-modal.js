@@ -145,6 +145,42 @@ if (hbToggle) {
     populateHb();
 }
 
+// ── Close to system tray ──
+const ctToggle = $('settings-close-to-tray');
+if (ctToggle) {
+    ctToggle.addEventListener('change', () => {
+        config.set('close_to_tray', ctToggle.checked);
+        bridge.setCloseToTray(ctToggle.checked);
+    });
+    const populateCt = () => {
+        ctToggle.checked = config.get('close_to_tray', false);
+    };
+    document.addEventListener('open-settings', populateCt);
+    populateCt();
+}
+
+// ── Start on login ──
+const slToggle = $('settings-start-on-login');
+if (slToggle) {
+    slToggle.addEventListener('change', () => {
+        const enabled = slToggle.checked;
+        config.set('start_on_login', enabled);
+        bridge.setStartOnLogin(enabled).then((raw) => {
+            let result = {};
+            try { result = JSON.parse(raw || '{}'); } catch (_) {}
+            if (!result.ok) {
+                slToggle.checked = false;
+                config.set('start_on_login', false);
+            }
+        });
+    });
+    const populateSl = () => {
+        slToggle.checked = config.get('start_on_login', false);
+    };
+    document.addEventListener('open-settings', populateSl);
+    populateSl();
+}
+
 // ── Play Now mode segmented control ──
 const playNowSeg = document.getElementById('play-now-mode-seg');
 if (playNowSeg) {
@@ -590,8 +626,6 @@ if ($('settings-reset-keybinds')) $('settings-reset-keybinds').onclick = () => {
 // Renders a drag-to-reorder list of checkboxes in Library → Tracks → Visible Columns.
 // ── View Settings (Card Size + Application Font) ──
 
-const DEFAULT_FONTS = ['System Default'];
-
 const SIZE_LABELS = ['Small', 'Medium', 'Large'];
 const CARD_WIDTHS = [0, 130, 170, 260];
 const CARD_MAX_WIDTHS = [0, 160, 220, 340];
@@ -888,32 +922,13 @@ const HOME_SECTION_NAMES = {
     favorite_songs: 'Favorite Songs',
     recently_played: 'Recently Played',
     most_played: 'Most Played',
+    rediscover: 'Rediscover',
     explore: 'Explore',
     moods: 'Moods',
     favorite_stations: 'Favorite Stations',
 };
 
-const HOME_SECTION_DEFAULTS = ['banner', 'recently_played', 'most_played', 'explore', 'moods', 'favorite_songs', 'favorite_stations'];
-
-function moveSection(id, direction) {
-    var list = document.getElementById('home-sections-list');
-    if (!list) return;
-    var items = Array.from(list.querySelectorAll('[data-section-id]')).map(function(el) { return el.dataset.sectionId; });
-    var idx = items.indexOf(id);
-    if (idx < 0) return;
-    var swap = idx + direction;
-    if (swap < 0 || swap >= items.length) return;
-    items[idx] = items[swap];
-    items[swap] = id;
-    config.set('home_sections_all', items);
-    var ordered = items.filter(function(sid) {
-        var cb = list.querySelector('[data-section-id="' + sid + '"] input[type="checkbox"]');
-        return cb && cb.checked;
-    });
-    config.set('home_sections', ordered);
-    document.dispatchEvent(new CustomEvent('home-sections-reordered', { detail: ordered }));
-    buildHomeSectionsList();
-}
+const HOME_SECTION_DEFAULTS = ['banner', 'recently_played', 'most_played', 'rediscover', 'explore', 'moods', 'favorite_songs', 'favorite_stations'];
 
 function saveListOrder(list) {
     var allItems = Array.from(list.querySelectorAll('[data-section-id]')).map(function(el) {
@@ -987,8 +1002,6 @@ function buildHomeSectionsList() {
                 var srcRow = list.querySelector('[data-section-id="' + srcId + '"]');
                 var tgtRow = window._dragDropTarget;
                 if (srcRow && tgtRow) {
-                    var srcRect = tgtRow.getBoundingClientRect();
-                    var srcMid = srcRect.top + srcRect.height / 2;
                     // Determine insert position from indicator
                     var ind = document.getElementById('drag-indicator');
                     if (ind && ind.parentNode === list) {

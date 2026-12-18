@@ -46,7 +46,7 @@ export function bindDrag(el, word, line, tc, isPl = false) {
   function startGesture(e, m) {
     mode=m; sx=e.clientX; hasDragged=false; capture();
     snap.lineIdx = S.lines.findIndex(l => l.id === line.id);
-    try { el.setPointerCapture(e.pointerId); } catch(err) {}
+    try { el.setPointerCapture(e.pointerId); } catch(_err) {}
     const tr=el.closest('.timeline-track'); if(tr)tr.classList.add('is-dragging');
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', onUp);

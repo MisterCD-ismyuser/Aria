@@ -1,11 +1,8 @@
 // Spectrum.js - Frequency bin processing with exponential transforms
 // Ported from Vissonance (MIT) - pure math, no jQuery dependency
 
-const SPECTRUM_BAR_COUNT = 64;
-const SPECTRUM_DIMENSION_SCALAR = 4.5;
 const SPECTRUM_MAX_EXPONENT = 5;
 const SPECTRUM_MIN_EXPONENT = 3;
-const SPECTRUM_EXPONENT_SCALE = 2;
 const SPECTRUM_HEIGHT = 255;
 
 function exponentialTransform(array) {
@@ -57,7 +54,6 @@ export function getVisualBins(dataArray, numElements, spectrumStart, spectrumEnd
     }
 
     for (let i = 0; i < numElements; i++) {
-        const curSpot = samplePoints[i];
         const nextMaxSpot = maxSamplePoints[i];
         let lastMaxSpot = maxSamplePoints[i - 1];
         if (lastMaxSpot == null) {

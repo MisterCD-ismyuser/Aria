@@ -2,12 +2,13 @@
 
 import json
 import logging
+import math
 import os
 import sqlite3
 import subprocess
 import tempfile
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 # _parse_token_set is defined in app/metadata.py. It's a small pure
@@ -121,6 +122,19 @@ CREATE TABLE IF NOT EXISTS songs (
     title_inferred  INTEGER NOT NULL DEFAULT 0,
     metadata_absent INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS play_events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    song_id    INTEGER NOT NULL,
+    played_at  TEXT NOT NULL,
+    FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_play_events_song_time
+    ON play_events(song_id, played_at);
+
+CREATE INDEX IF NOT EXISTS idx_play_events_time
+    ON play_events(played_at);
 
 CREATE TABLE IF NOT EXISTS album_mbids (
     artist TEXT NOT NULL,
@@ -1030,16 +1044,21 @@ def delete_song_by_path(file_path: str) -> bool:
         conn.close()
 
 
-def record_play(song_id: int):
-    """Increment play count and update last_played timestamp."""
+def record_play(song_id: int, played_at: str | None = None):
+    """Record a play event and update the song's cumulative counters."""
+    when = played_at or datetime.now().isoformat()
     conn = _connect()
     try:
+        conn.execute(
+            "INSERT INTO play_events (song_id, played_at) VALUES (?, ?)",
+            (song_id, when),
+        )
         conn.execute(
             """UPDATE songs
                SET play_count = play_count + 1,
                    last_played = ?
                WHERE id = ?""",
-            (datetime.now().isoformat(), song_id),
+            (when, song_id),
         )
         conn.commit()
     finally:
@@ -1527,6 +1546,106 @@ def get_favorite_songs(limit=20) -> list[dict]:
             (limit,)
         ).fetchall()
         return _with_cover_versions([_row_to_dict(r) for r in rows])
+    finally:
+        conn.close()
+
+
+def _peak_plays_in_window(times: list[datetime], days: int = 14) -> int:
+    if not times:
+        return 0
+    span = timedelta(days=days)
+    start = 0
+    best = 0
+    for end, current in enumerate(times):
+        while current - times[start] > span:
+            start += 1
+        best = max(best, end - start + 1)
+    return best
+
+
+def get_rediscover_songs(
+    limit: int = 12,
+    min_peak: int = 15,
+    dormant_days: int = 30,
+) -> list[dict]:
+    """Return dormant songs that had a strong burst of listening."""
+    now = datetime.now()
+    cutoff = (now - timedelta(days=dormant_days)).isoformat()
+    conn = _connect()
+    try:
+        songs = conn.execute(
+            "SELECT id, title, artist, album, cover_art_path, duration_ms, "
+            "file_path, rating, play_count, last_played "
+            "FROM songs WHERE last_played IS NOT NULL "
+            "AND last_played <= ? AND rating != 1 AND exclude_from_smart_dj = 0 "
+            "AND file_path != ''",
+            (cutoff,),
+        ).fetchall()
+        if not songs:
+            return []
+
+        events = conn.execute(
+            "SELECT play_events.song_id, play_events.played_at "
+            "FROM play_events JOIN songs ON songs.id = play_events.song_id "
+            "WHERE songs.last_played IS NOT NULL AND songs.last_played <= ? "
+            "AND songs.rating != 1 AND songs.exclude_from_smart_dj = 0 "
+            "ORDER BY play_events.song_id, play_events.played_at",
+            (cutoff,),
+        ).fetchall()
+        times_by_song: dict[int, list[datetime]] = {}
+        for event in events:
+            try:
+                when = datetime.fromisoformat(event["played_at"])
+            except (TypeError, ValueError):
+                continue
+            times_by_song.setdefault(event["song_id"], []).append(when)
+
+        candidates = []
+        for row in songs:
+            times = times_by_song.get(row["id"], [])
+            peak = _peak_plays_in_window(times)
+            if peak < min_peak:
+                continue
+            try:
+                last = datetime.fromisoformat(row["last_played"])
+            except (TypeError, ValueError):
+                continue
+            days_since = max(0.0, (now - last).total_seconds() / 86400)
+            rating_bonus = 1.15 if row["rating"] == 2 else 1.0
+            score = math.log1p(peak) * (1.0 + 0.5 * min(days_since / 30.0, 4.0)) * rating_bonus
+            item = _row_to_dict(row)
+            item["peak_14d"] = peak
+            item["days_since_played"] = round(days_since, 1)
+            item["rediscover_score"] = round(score, 4)
+            candidates.append(item)
+
+        candidates.sort(key=lambda item: (
+            -item["rediscover_score"],
+            -item["days_since_played"],
+            -item["play_count"],
+            item["title"].lower(),
+        ))
+
+        selected = []
+        artist_counts: dict[str, int] = {}
+        for item in candidates:
+            artist = (item["artist"] or "").strip().lower()
+            if artist_counts.get(artist, 0) >= 2:
+                continue
+            selected.append(item)
+            if artist:
+                artist_counts[artist] = artist_counts.get(artist, 0) + 1
+            if len(selected) >= limit:
+                break
+        if len(selected) < limit:
+            selected_ids = {item["id"] for item in selected}
+            for item in candidates:
+                if item["id"] in selected_ids:
+                    continue
+                selected.append(item)
+                if len(selected) >= limit:
+                    break
+        return _with_cover_versions(selected)
     finally:
         conn.close()
 
@@ -3182,6 +3301,7 @@ def _purge_song_deps(conn, song_ids):
     placeholders = ",".join("?" for _ in song_ids)
     conn.execute(f"DELETE FROM lyrics WHERE song_id IN ({placeholders})", song_ids)
     conn.execute(f"DELETE FROM enhancement_queue WHERE song_id IN ({placeholders})", song_ids)
+    conn.execute(f"DELETE FROM play_events WHERE song_id IN ({placeholders})", song_ids)
 
 
 def _vacuum_mbids(conn):

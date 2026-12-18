@@ -7,8 +7,8 @@ cd "$V8_DIR"
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 PY_CACHE="${TMPDIR:-/tmp}/aria-check-pycache"
-# Reduce this by at least 10 each release as unused-variable warnings are fixed.
-ESLINT_MAX_WARNINGS="${ESLINT_MAX_WARNINGS:-63}"
+# Keep this at zero; any new unused-variable warning fails the checks.
+ESLINT_MAX_WARNINGS="${ESLINT_MAX_WARNINGS:-0}"
 ERRORS=0
 
 fail() {

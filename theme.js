@@ -182,7 +182,7 @@ export function applyThemeImmediate(name) {
                     root.style.setProperty('--word-border', `color-mix(in srgb, ${border} 75%, ${bgPanel})`);
                 }
             }
-        } catch(e) {}
+        } catch(_e) {}
     } else if (THEMES[name]) {
         Object.entries(THEMES[name].vars).forEach(([k, v]) => root.style.setProperty(k, v));
     }
@@ -223,7 +223,6 @@ export function applyThemeImmediate(name) {
 }
 
 export function syncCustomColorInputs() {
-    const labels = { '--bg-dark': 'Background', '--bg-panel': 'Panel', '--accent': 'Accent', '--text-main': 'Text', '--text-muted': 'Muted', '--border': 'Border' };
     CUSTOM_VAR_KEYS.forEach(k => {
         const input = $('custom-' + k.replace('--', ''));
         if (!input) return;
@@ -315,7 +314,7 @@ export function getPresets() {
                 return [];
             }
             return JSON.parse(result || '[]');
-        } catch(e) { return []; }
+        } catch(_e) { return []; }
     }
     return [];
 }

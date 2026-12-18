@@ -1,8 +1,7 @@
 import { $, saveFileToDB } from './db.js';
-import { detectFormat, detectSegments, parseContent, parseMetadata, autoFillWords } from './parser.js';
+import { detectFormat, detectSegments, parseContent, autoFillWords } from './parser.js';
 import { S, pushHistory, markClean } from './state.js';
 import * as bridge from './bridge.js';
-import * as config from './config.js';
 import { getState as getPlayerState } from './src/player-store.js';
 import { syncFormatSelector } from './export.js';
 function handleLyricsFile(f) {
@@ -112,7 +111,6 @@ function processImportedContent(content, fmt, fileObj = null) {
             });
         }
     }
-    const meta = parseMetadata(content, fmt);
     autoFillWords(S.lines);
     (async () => { const { normalizeLines } = await import('./init.js'); normalizeLines(S.lines); })();
     let wid=1; S.lines.forEach(l=>{if(l.words)l.words.forEach(w=>w.id=wid++);});
@@ -136,13 +134,13 @@ function processImportedContent(content, fmt, fileObj = null) {
                     });
                 }
             }
-        } catch (e) { /* non-fatal */ }
+        } catch (_e) { /* non-fatal */ }
         // Snapshot AFTER the translation attach so the load baseline includes
         // translations (undo/redo of a translation edit must not lose them).
         pushHistory();
         markClean();
         // Re-render so the per-line translation toggles/inputs show up.
-        try { const { renderTimeline } = await import('./script.js'); renderTimeline(); } catch (e) {}
+        try { const { renderTimeline } = await import('./script.js'); renderTimeline(); } catch (_e) {}
     })();
 
     (async () => { const { renderTimeline } = await import('./script.js'); renderTimeline(); })();

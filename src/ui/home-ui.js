@@ -31,6 +31,8 @@ let _moodOffset = 0;
 let _favoriteSongs = [];
 let _fsOffset = 0;
 
+let _rediscoverSongs = [];
+
 let _favoriteStations = [];
 let _stationOffset = 0;
 
@@ -76,8 +78,10 @@ export function mountHome() {
                         else if (id === 'explore') renderExploreCards(row, cardW);
                         else if (id === 'favorite_songs') renderFavoriteSongsCards(row, cardW);
                         else if (id === 'favorite_stations') renderFavoriteStationsCards(row, cardW);
+                        else if (id === 'rediscover') renderRediscoverCards(row, cardW);
                         else if (id === 'moods') loadMoodGenres().then(function() { renderMoodCards(row, cardW); });
                         _renderedSections.add(id);
+                        updateRediscoverVisibility(section);
                     }
                 }
             });
@@ -109,6 +113,7 @@ export function mountHome() {
                     prev = el;
                 }
             });
+            updateRediscoverVisibility(section);
         });
     }
 
@@ -143,7 +148,33 @@ export function hideLoadingScreen() {
     setTimeout(() => loadingScreen.remove(), 500);
 }
 
+function ensureRediscoverVisible() {
+    if (config.get('home_rediscover_seen', false) === true) return;
+    var all = config.get('home_sections_all', null);
+    var visible = config.get('home_sections', null);
+    if (Array.isArray(all) && all.indexOf('rediscover') === -1) {
+        all.push('rediscover');
+        config.set('home_sections_all', all);
+    }
+    if (Array.isArray(visible) && visible.indexOf('rediscover') === -1) {
+        visible.push('rediscover');
+        config.set('home_sections', visible);
+    }
+    config.set('home_rediscover_seen', true);
+    config.save();
+}
+
+function updateRediscoverVisibility(host) {
+    if (!host) return;
+    var el = host.querySelector('[data-section-id="rediscover"]');
+    if (!el) return;
+    var visible = config.get('home_sections', DEFAULT_HOME_SECTIONS);
+    var enabled = Array.isArray(visible) && visible.indexOf('rediscover') !== -1;
+    el.style.display = enabled && _rediscoverSongs.length >= 5 ? '' : 'none';
+}
+
 async function loadData(host) {
+    ensureRediscoverVisible();
     try {
         const result = bridge.getHomeBanner();
         const bannerJson = (result && typeof result.then === 'function') ? await result : result;
@@ -191,6 +222,12 @@ async function loadData(host) {
         _favoriteStations = JSON.parse(await bridge.getRadioFavorites());
     } catch (_) { _favoriteStations = []; }
 
+    try {
+        const result = bridge.getRediscoverSongs();
+        const rdJson = (result && typeof result.then === 'function') ? await result : result;
+        _rediscoverSongs = JSON.parse(rdJson || '[]');
+    } catch (_) { _rediscoverSongs = []; }
+
     // Wire banner arrows
     var sections = config.get('home_sections', DEFAULT_HOME_SECTIONS);
     host.querySelector('#home-prev').addEventListener('click', (e) => {
@@ -233,6 +270,7 @@ async function loadData(host) {
         else if (id === 'explore') renderExploreCards(row, cardW);
         else if (id === 'favorite_songs') renderFavoriteSongsCards(row, cardW);
         else if (id === 'favorite_stations') renderFavoriteStationsCards(row, cardW);
+        else if (id === 'rediscover') renderRediscoverCards(row, cardW);
         _renderedSections.add(id);
 
         // Init offsets
@@ -251,6 +289,7 @@ async function loadData(host) {
                        id === 'explore' ? _randomSongs :
                        id === 'favorite_songs' ? _favoriteSongs :
                        id === 'favorite_stations' ? _favoriteStations :
+                       id === 'rediscover' ? _rediscoverSongs :
                        id === 'moods' ? _moodGenres : [];
             offset = (offset - 1 + data.length) % Math.max(1, data.length);
             updateScroller();
@@ -262,12 +301,14 @@ async function loadData(host) {
                        id === 'explore' ? _randomSongs :
                        id === 'favorite_songs' ? _favoriteSongs :
                        id === 'favorite_stations' ? _favoriteStations :
+                       id === 'rediscover' ? _rediscoverSongs :
                        id === 'moods' ? _moodGenres : [];
             offset = (offset + 1) % Math.max(1, data.length);
             updateScroller();
         });
         updateScroller();
     });
+    updateRediscoverVisibility(host);
 
     // Moods loads async - wire after data arrives
     loadMoodGenres().then(function() {
@@ -320,6 +361,7 @@ async function loadData(host) {
             });
         }
     }
+    updateRediscoverVisibility(host);
 
     // Wait until home is fully rendered before hiding the loading screen.
     // Artist images warm in the background (non-blocking, like albums).
@@ -391,6 +433,15 @@ async function loadData(host) {
         } catch (_) { _favoriteStations = []; }
         var stationRow = document.getElementById('favorite_stations-row');
         if (stationRow) renderFavoriteStationsCards(stationRow, cardW);
+
+        try {
+            const rdResult = bridge.getRediscoverSongs();
+            const rdJson = (rdResult && typeof rdResult.then === 'function') ? await rdResult : rdResult;
+            _rediscoverSongs = JSON.parse(rdJson || '[]');
+        } catch (_) { _rediscoverSongs = []; }
+        var rdRow = document.getElementById('rediscover-row');
+        if (rdRow) renderRediscoverCards(rdRow, cardW);
+        updateRediscoverVisibility(host);
 
         // Also refresh Moods
         await loadMoodGenres();
@@ -731,6 +782,85 @@ function renderFavoriteStationsCards(row, cardW) {
     }
 }
 
+function formatRediscoverAge(days) {
+    const value = Number(days) || 0;
+    if (value >= 730) return `${Math.floor(value / 365)} years ago`;
+    if (value >= 365) return 'a year ago';
+    if (value >= 60) return `${Math.floor(value / 30)} months ago`;
+    return `${Math.max(1, Math.round(value))} days ago`;
+}
+
+function renderRediscoverCards(row, cardW) {
+    row.innerHTML = '';
+    if (_rediscoverSongs.length < 5) return;
+    for (const s of _rediscoverSongs) {
+        const src = s.cover_art_path && s.cover_art_path !== 'not-found'
+            ? localUrlVersioned(s.cover_art_path, s.cover_art_version)
+            : '';
+        const card = document.createElement('div');
+        card.style.cssText = `flex:0 0 ${cardW}px; border-radius:8px; overflow:hidden; background:var(--bg-panel); cursor:pointer; content-visibility:auto; contain-intrinsic-size:0 ${cardW}px;`;
+        card.title = `Play ${s.artist || 'Unknown'} - ${s.title || 'Untitled'}`;
+        card.innerHTML = `
+            <div style="position:relative; width:${cardW}px; height:${cardW}px;">
+                ${src
+                    ? `<img src="${src}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+                    : ''}
+                <div style="display:${src ? 'none' : 'flex'}; width:100%; height:100%; align-items:center; justify-content:center; background:var(--bg-panel);"><i class="album-icon"></i></div>
+                <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0); transition:background 0.15s;" class="rd-card-overlay">
+                    <button title="Play Now" style="width:48px; height:48px; border-radius:50%; border:none; background:var(--accent); color:var(--text-main); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:calc(22px + var(--font-offset)); opacity:0; transition:opacity 0.15s;"><i class="fas fa-play" style="margin-left:2px;"></i></button>
+                </div>
+            </div>
+            <div style="padding:8px 10px;">
+                <div style="font-size: calc(12px + var(--font-offset)); font-weight:600; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(s.title || 'Untitled')}</div>
+                <div style="font-size: calc(11px + var(--font-offset)); color:var(--accent); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer;" class="track-link" data-artist="${escHtml(s.artist || '')}">${escHtml(s.artist || 'Unknown')}</div>
+                <div style="font-size: calc(10px + var(--font-offset)); color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Last played ${escHtml(formatRediscoverAge(s.days_since_played))}</div>
+            </div>`;
+
+        const overlay = card.querySelector('.rd-card-overlay');
+        const playButton = overlay.querySelector('button');
+        card.addEventListener('mouseenter', () => { overlay.style.background = 'rgba(0,0,0,0.5)'; playButton.style.opacity = '1'; });
+        card.addEventListener('mouseleave', () => { overlay.style.background = 'rgba(0,0,0,0)'; playButton.style.opacity = '0'; });
+
+        const play = (e) => {
+            if (e) {
+                if (e.target && e.target.closest && e.target.closest('.track-link')) return;
+                e.stopPropagation();
+            }
+            if (!s.file_path) return;
+            playNow([s]);
+            _rediscoverSongs = _rediscoverSongs.filter(item => item.id !== s.id);
+            renderRediscoverCards(row, cardW);
+            updateRediscoverVisibility(document.getElementById('section-home'));
+        };
+        card.addEventListener('click', play);
+        playButton.addEventListener('click', play);
+
+        card.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            if (!s.file_path) return;
+            showContextMenu(buildContextMenuItems(s), e.clientX, e.clientY);
+        });
+
+        card.__ariaSong = s;
+        card.draggable = true;
+        card.addEventListener('dragstart', (e) => {
+            e.dataTransfer.effectAllowed = 'copy';
+            const json = JSON.stringify({
+                id: s.id || 0,
+                file_path: s.file_path,
+                title: s.title || '',
+                artist: s.artist || '',
+                album: s.album || '',
+                cover_art_path: s.cover_art_path || '',
+            });
+            e.dataTransfer.setData('application/aria-song', json);
+            e.dataTransfer.setData('text/plain', json); window.__lastDragData = json;
+        });
+
+        row.appendChild(card);
+    }
+}
+
 async function loadMoodGenres() {
     try {
         const result = bridge.getGenreMoodsDetailed();
@@ -1005,14 +1135,15 @@ function escHtml(s) {
     return div.innerHTML;
 }
 
-const DEFAULT_HOME_SECTIONS = ['banner', 'recently_played', 'most_played', 'explore', 'moods'];
-const ALL_HOME_SECTIONS = ['banner', 'recently_played', 'most_played', 'explore', 'moods', 'favorite_songs', 'favorite_stations'];
+const DEFAULT_HOME_SECTIONS = ['banner', 'recently_played', 'most_played', 'rediscover', 'explore', 'moods'];
+const ALL_HOME_SECTIONS = ['banner', 'recently_played', 'most_played', 'rediscover', 'explore', 'moods', 'favorite_songs', 'favorite_stations'];
 
 const SECTION_LABELS = {
     banner: 'Featured',
     favorite_songs: 'Favorite Songs',
     recently_played: 'Recently Played',
     most_played: 'Most Played',
+    rediscover: 'Rediscover',
     explore: 'Explore',
     moods: 'Moods',
     favorite_stations: 'Favorite Stations',

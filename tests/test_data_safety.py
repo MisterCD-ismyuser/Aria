@@ -4,6 +4,7 @@ import sys
 import tempfile
 import types
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -170,6 +171,57 @@ class LibraryDbSafetyTests(unittest.TestCase):
         self.assertEqual((local_content, local_fmt), ("local lyrics", "lrc"))
         self.assertEqual((online_content, online_fmt), ("", ""))
         self.assertEqual(library.get_last_source(song["id"]), "")
+
+    def test_record_play_writes_event_and_purges_it_with_the_song(self):
+        path = self._insert_audio()
+        song = library.get_song_by_path(str(path))
+        when = datetime.now().isoformat()
+        library.record_play(song["id"], when)
+        conn = sqlite3.connect(str(self.db))
+        try:
+            count = conn.execute("SELECT COUNT(*) FROM play_events").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(count, 1)
+        self.assertEqual(library.get_song(song["id"])["play_count"], 1)
+        self.assertTrue(library.delete_song(song["id"]))
+        conn = sqlite3.connect(str(self.db))
+        try:
+            count = conn.execute("SELECT COUNT(*) FROM play_events").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(count, 0)
+
+    def test_rediscover_uses_play_events_and_ignores_legacy_counts(self):
+        now = datetime.now()
+
+        def add_song(name, times, rating=0):
+            path = self._insert_audio(name)
+            song = library.get_song_by_path(str(path))
+            for stamp in times:
+                library.record_play(song["id"], stamp.isoformat())
+            if rating:
+                library.update_song(song["id"], rating=rating)
+            return song
+
+        strong_times = [now - timedelta(days=45) + timedelta(days=i) for i in range(15)]
+        weak_times = [now - timedelta(days=45) + timedelta(days=i) for i in range(14)]
+        recent_times = [now - timedelta(days=20) + timedelta(days=i) for i in range(10)]
+        strong = add_song("strong.mp3", strong_times)
+        add_song("weak.mp3", weak_times)
+        add_song("recent.mp3", recent_times)
+        disliked = add_song("disliked.mp3", strong_times, rating=1)
+        legacy_path = self._insert_audio("legacy.mp3")
+        legacy = library.get_song_by_path(str(legacy_path))
+        library.update_song(legacy["id"], play_count=50, last_played=(now - timedelta(days=60)).isoformat())
+
+        results = library.get_rediscover_songs(min_peak=15, dormant_days=30)
+        ids = [item["id"] for item in results]
+        self.assertEqual(ids, [strong["id"]])
+        self.assertNotIn(disliked["id"], ids)
+        self.assertNotIn(legacy["id"], ids)
+        self.assertEqual(results[0]["peak_14d"], 15)
+        self.assertGreaterEqual(results[0]["days_since_played"], 30)
 
     def test_purge_missing_files_removes_only_missing_rows(self):
         present = self._insert_audio("present.mp3")

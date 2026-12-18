@@ -1,7 +1,6 @@
-import { $, clearDB } from '../../db.js';
+import { $ } from '../../db.js';
 import { S, pushHistory, loadSession } from '../../state.js';
 import { handleLyricsFile, hideLRCLibModal } from '../../import-export.js';
-import { centerActiveLine } from '../../editing.js';
 import { renderTimeline, insertBlankLine, handleAudioFile } from '../../script.js';
 import { closeOnOutsideClick } from './modal-helpers.js';
 import * as playerService from '../../src/player/service.ts';
@@ -225,7 +224,7 @@ document.addEventListener('dragover', e => {
     e.preventDefault();
     if (!S.lines.length) timelineContainer().classList.add('drag-over');
 });
-document.addEventListener('dragleave', e => {
+document.addEventListener('dragleave', _e => {
     timelineContainer().classList.remove('drag-over');
 });
 document.addEventListener('drop', e => {

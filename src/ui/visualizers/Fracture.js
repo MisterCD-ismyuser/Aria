@@ -20,7 +20,6 @@ export default function Fracture() {
     const barGap = 10;
     let lastLoudness = 0;
     const v = numBars * 3 * 2 * 2;
-    let spectrum;
 
     const vertexShader = [
         'varying vec4 pos;',
@@ -52,7 +51,6 @@ export default function Fracture() {
         },
         make() {
             group = new THREE.Group();
-            spectrum = { getVisualBins };
             analyser.fftSize = fsize;
             bufferLength = analyser.frequencyBinCount;
             dataArray = new Uint8Array(bufferLength);

@@ -1,8 +1,7 @@
-import { $, saveFileToDB, getFileFromDB, clearDB } from './db.js';
-import { normalizeLines, drawWaveformForLine, decodeAudioForWaveform } from './init.js';
-import { updateEditHighlighter, startEditSync, updateSelectionCount, centerActiveLine } from './editing.js';
-import { S, pushHistory, saveSession, loadSession, pushModalHistory } from './state.js';
-import { handleLyricsFile, showLRCLibModal } from './import-export.js';
+import { $ } from './db.js';
+import { normalizeLines, drawWaveformForLine } from './init.js';
+import { updateEditHighlighter, startEditSync, updateSelectionCount } from './editing.js';
+import { S, pushHistory, pushModalHistory } from './state.js';
 import { posWord, bindDrag } from './drag.js';
 import { getFlattenedWords, fmt } from './src/playback-shim.js';
 function escapeHtml(s) {
@@ -13,9 +12,9 @@ function escapeHtml(s) {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 }
-import { subscribe as subscribePlayer, getState as getPlayerState } from './src/player/store.ts';
+import { getState as getPlayerState } from './src/player/store.ts';
 import * as playerService from './src/player/service.ts';
-import { getWordTapIndex, setWordTapIndex, findTapIndexNearTime, getLineTapIndex, setLineTapIndex } from './src/player/word-tap-store.ts';
+import { getWordTapIndex, setWordTapIndex, getLineTapIndex, setLineTapIndex } from './src/player/word-tap-store.ts';
 import { updateWordTapVisuals, setupWordTapClickHandler } from './word-tap.js';
 import { getBindings, formatCombo } from './keybindings.js';
 import * as config from './config.js';
@@ -57,14 +56,10 @@ export function renderTimeline() {
       </div>`;
     return;
   }
-  let tw=0;
-  
   container.appendChild(createAddLineBtn(0));
   
   S.lines.forEach((line,idx) => {
     if(!line.words)line.words=[];
-    tw += line.words.length;
-    const ld = Math.max(0.05, (line.endMs - line.startMs)/1000);
     const tr = document.createElement('div');
     tr.className='timeline-track'; tr.id=`tc-${line.id}`;
     const isChecked = previouslySelected.has(line.id);

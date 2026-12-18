@@ -3920,6 +3920,17 @@ class WebBridge(QObject):
             print(f"[Library] get_favorite_songs failed: {e}")
             return "[]"
 
+    @pyqtSlot(result=str)
+    def get_rediscover_songs(self):
+        """Return dormant songs that had a strong burst of listening."""
+        try:
+            from app.library import get_rediscover_songs
+            songs = get_rediscover_songs()
+            return json.dumps(songs, default=str)
+        except Exception as e:
+            print(f"[Library] get_rediscover_songs failed: {e}")
+            return "[]"
+
     # ── Playlists ──
 
     @pyqtSlot(result=str)
@@ -6276,6 +6287,39 @@ class WebBridge(QObject):
             return json.dumps({"ok": False, "error": str(e)})
 
     # ── Status ──
+
+    @pyqtSlot(bool)
+    def set_close_to_tray(self, enabled):
+        """Persist the close-to-tray preference and apply it live."""
+        enabled = bool(enabled)
+        self._config_cache["close_to_tray"] = enabled
+        if self._config_save_timer.isActive():
+            self._config_save_timer.stop()
+        self._config_save_timer.start()
+        try:
+            from app.main import _app_window
+            if _app_window is not None:
+                _app_window.set_close_to_tray(enabled)
+        except Exception as e:
+            print(f"[Tray] apply failed: {e}")
+
+    @pyqtSlot(bool, result=str)
+    def set_start_on_login(self, enabled):
+        """Write or remove the XDG autostart entry."""
+        enabled = bool(enabled)
+        try:
+            from app.autostart import set_enabled
+            ok, error = set_enabled(enabled)
+        except Exception as e:
+            ok, error = False, str(e)
+        if not ok:
+            enabled = False
+            print(f"[Autostart] {error}")
+        self._config_cache["start_on_login"] = enabled
+        if self._config_save_timer.isActive():
+            self._config_save_timer.stop()
+        self._config_save_timer.start()
+        return json.dumps({"ok": ok, "enabled": enabled, "error": error})
 
     @pyqtSlot(result=str)
     def get_status(self):

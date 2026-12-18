@@ -1333,6 +1333,20 @@ setTimeout(function(){
                         </div>
                     </div>
 
+                    <div style="background:var(--bg-panel); padding:14px; border-radius:8px; border:1px solid var(--border); margin-top:16px;">
+                        <div class="theme-section-label"><i class="fas fa-window-minimize" style="margin-right:4px;"></i> Window</div>
+                        <div style="display:flex; align-items:center; gap:8px; padding:8px 12px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; font-size:calc(14px + var(--font-offset)); color:var(--text-main);">
+                            <input type="checkbox" id="settings-close-to-tray">
+                            <span>Close to system tray</span>
+                        </div>
+                        <p style="font-size:calc(12px + var(--font-offset)); color:var(--text-muted); margin:8px 0 0 0; line-height:1.45;">When enabled, closing Aria hides it to the system tray instead of quitting. Normal window minimize is unchanged. Use Quit Aria from the tray menu to exit.</p>
+                        <div style="display:flex; align-items:center; gap:8px; padding:8px 12px; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; font-size:calc(14px + var(--font-offset)); color:var(--text-main); margin-top:8px;">
+                            <input type="checkbox" id="settings-start-on-login">
+                            <span>Start Aria on login</span>
+                        </div>
+                        <p style="font-size:calc(12px + var(--font-offset)); color:var(--text-muted); margin:8px 0 0 0; line-height:1.45;">Opens Aria automatically when you sign in to your desktop.</p>
+                    </div>
+
                     <!-- File Associations -->
                     <div style="background:var(--bg-panel); padding:14px; border-radius:8px; border:1px solid var(--border); margin-top:16px;">
                         <div class="theme-section-label"><i class="fas fa-file-audio" style="margin-right:4px;"></i> File Associations</div>
