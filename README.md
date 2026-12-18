@@ -7,6 +7,7 @@
 **A local-first music and audiobook library and player for Linux.**
 
 <p align="center">
+  <a href="https://gitlab.com/MisterCD-Linux/Aria/-/releases/permalink/latest"><strong>Download</strong></a> ·
   <a href="https://mistercd-linux.gitlab.io/Aria/">Website</a> ·
   <a href="https://mistercd-linux.gitlab.io/Aria/demo/">Live demo</a> ·
   <a href="https://gitlab.com/MisterCD-Linux/Aria">Source</a>
@@ -151,7 +152,7 @@ Everything Auto-Time needs installs automatically on first use, so there is noth
 
 Aria’s AppImage requires a 64-bit Linux system with **glibc 2.39 or newer** — for example Ubuntu 24.04+, Linux Mint 22+, Debian 13+, or Fedora 40+. It does not run on Ubuntu 22.04 or older.
 
-Download the latest AppImage and run it:
+[Download the latest AppImage](https://gitlab.com/MisterCD-Linux/Aria/-/releases/permalink/latest) and run it:
 
 ```bash
 chmod +x Aria-x86_64.AppImage
