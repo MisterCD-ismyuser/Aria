@@ -16,7 +16,6 @@ export default function Silk() {
     const fsize = 4096;
     const numBars = 512;
     const barGap = 0.12;
-    let spectrum;
     let lastLoudness = 0;
     let prevAutoClearColor;
     let prevClearColor;
@@ -60,7 +59,6 @@ export default function Silk() {
         },
         make() {
             group = new THREE.Group();
-            spectrum = { getVisualBins };
             analyser.fftSize = fsize;
             bufferLength = analyser.frequencyBinCount;
             dataArray = new Uint8Array(bufferLength);

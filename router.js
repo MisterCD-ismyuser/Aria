@@ -410,7 +410,7 @@ function handleRoute() {
     } else if (_albumsInitialized && window._pendingAlbumSelect) {
         const pending = window._pendingAlbumSelect;
         delete window._pendingAlbumSelect;
-        import('./src/ui/albums-ui.ts').then(m => {
+        import('./src/ui/albums-ui.ts').then(_m => {
             if (window.__selectAlbum) window.__selectAlbum(pending.artist, pending.album);
         });
     }

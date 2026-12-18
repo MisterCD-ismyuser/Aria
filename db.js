@@ -25,7 +25,7 @@ export async function getFileFromDB(key) {
         const tx = db.transaction(DB_STORE, 'readonly');
         const req = tx.objectStore(DB_STORE).get(key);
         return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = rej; });
-    } catch(e) { return null; }
+    } catch(_e) { return null; }
 }
 export async function clearDB() {
     const db = await openDB();

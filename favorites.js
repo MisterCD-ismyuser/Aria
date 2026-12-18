@@ -8,7 +8,6 @@ import { showContextMenu } from './src/ui/context-menu.js';
 import { buildContextMenuItems } from './src/ui/album-detail.js';
 import { showPlaylistSpinner } from './src/player/controls/library-mini.ts';
 import { getVisibleColumns, renderHeaderHTML, renderRowCellsHTML, getColumnDef, getColumnEntries, setColumnVisible, saveColumnEntries } from './src/ui/tracks-columns.ts';
-import { applyScrollbar } from './src/ui/scrollbar.js';
 import { playNow, mkQueueItem, playItem } from './src/player/queue-actions.ts';
 import { localUrl } from './src/ui/shared.js';
 

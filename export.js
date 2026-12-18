@@ -155,11 +155,11 @@ function doExport(f, isQuick) {
   }
 
   const exportLines = S.lines.map(l => ({ startMs: l.startMs, endMs: l.endMs, text: l.text, words: l.words }));
-  finishExport(exportLines, targetFormat, isQuick);
+  finishExport(exportLines, targetFormat);
   } catch(e) { console.error('[aria-player] doExport error', e, e.stack); }
 }
 
-function finishExport(exportLines, targetFormat, isQuick) {
+function finishExport(exportLines, targetFormat) {
   try {
   // Remember the format the user chose so Save follows it next time.
   setSelectorFormat(BASE_FORMAT_MAP[targetFormat] || targetFormat);
@@ -217,7 +217,7 @@ async function continueSave() {
     let existingPath = '';
     try {
         existingPath = (await findLyricsForAudioAsync(audioPath)) || '';
-    } catch(e) { existingPath = ''; }
+    } catch(_e) { existingPath = ''; }
 
     const baseFormat = normalizeBaseFormat(
         S.lastImportFormat || inferFormatFromPath(existingPath) || 'lrc');
@@ -225,10 +225,10 @@ async function continueSave() {
         ? resolveConcreteFormat('ttml')
         : resolveConcreteFormat(baseFormat);
 
-    await doSaveToAudioDir(format, existingPath);
+    await doSaveToAudioDir(format);
 }
 
-async function doSaveToAudioDir(format, existingPath) {
+async function doSaveToAudioDir(format) {
     const audioPath = getPlayerState().track?.path;
     if (!audioPath) {
         showToast("Load an audio file first to save lyrics alongside it");
@@ -284,7 +284,7 @@ async function doSaveToAudioDir(format, existingPath) {
                 text: translations[i],
             }));
             let formatContent = '';
-            try { formatContent = exportAs(cues, format, dur, { autoEmptyLines: false, metadata: lyricsMetadata(dur) }); } catch (e) {}
+            try { formatContent = exportAs(cues, format, dur, { autoEmptyLines: false, metadata: lyricsMetadata(dur) }); } catch (_e) {}
             saveLyricsTranslation(songId, transContent, sidecarPath, formatContent);
         } else {
             clearLyricsTranslation(songId, audioPath, () => {});

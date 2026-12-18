@@ -28,6 +28,22 @@ export function saveConfig(cfg) {
     window.bridge.save_config(JSON.stringify(cfg));
 }
 
+export function setCloseToTray(enabled) {
+    if (!isReady() || !window.bridge.set_close_to_tray) return;
+    try { window.bridge.set_close_to_tray(!!enabled); } catch (_) {}
+}
+
+export function setStartOnLogin(enabled) {
+    if (!isReady() || !window.bridge.set_start_on_login) {
+        return Promise.resolve(JSON.stringify({ ok: false, error: "Autostart is not available." }));
+    }
+    try {
+        return Promise.resolve(window.bridge.set_start_on_login(!!enabled));
+    } catch (e) {
+        return Promise.resolve(JSON.stringify({ ok: false, error: String(e) }));
+    }
+}
+
 // ── Optical Discs (CD/DVD/BD) ──
 export function getCdStatus(device) {
     if (!isReady() || !window.bridge.cd_status) return '{}';
@@ -837,7 +853,7 @@ export async function getHttpPort() {
     try {
         const port = await window.bridge.get_http_port();
         return port || 0;
-    } catch (e) {
+    } catch (_e) {
         return 0;
     }
 }
@@ -1266,6 +1282,11 @@ export function getRandomSongs() {
 export function getFavoriteSongs() {
     if (!isReady()) return '[]';
     return window.bridge.get_favorite_songs();
+}
+
+export function getRediscoverSongs() {
+    if (!isReady()) return '[]';
+    return window.bridge.get_rediscover_songs();
 }
 
 // ── Playlists ──

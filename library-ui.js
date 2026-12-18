@@ -131,8 +131,6 @@ const SIDEBAR_WIDTH_KEY = 'aria_sidebar_width';
 const NOW_PLAYING_WIDTH_KEY = 'aria_now_playing_width';
 const MIN_WIDTH = 60;
 const MAX_WIDTH = 400;
-const DEFAULT_WIDTH = 220;
-const NP_DEFAULT_WIDTH = 300;
 const COLLAPSE_WIDTH = 130;
 
 function initResizableSidebar() {

@@ -1,5 +1,4 @@
 
-import { $ } from './db.js';
 import { S, pushHistory } from './state.js';
 import { getFlattenedWords, fmt } from './src/playback-shim.js';
 import { getState as getPlayerState, setState as setPlayerState } from './src/player/store.ts';
@@ -9,7 +8,6 @@ import {
   getWordTapIndex,
   setWordTapIndex,
   findTapIndexNearTime,
-  subscribeWordTap,
   getLineTapIndex,
   setLineTapIndex,
   findLineIndexNearTime,
@@ -343,11 +341,9 @@ export function updateWordTapVisuals(tapLine) {
     const endInfo = tr.querySelector('.track-end-time');
     if (endInfo) endInfo.textContent = fmt(line.endMs / 1000);
   }
-  let tw = 0;
-  S.lines.forEach(l => { if (l.words) tw += l.words.length; });
 }
 
-export function setupWordTapClickHandler(container) {
+export function setupWordTapClickHandler(_container) {
   return (e) => {
     if (e.button && e.button !== 0) return;
     if (e.target.classList.contains('line-checkbox')) {

@@ -1,9 +1,8 @@
 
-import { $, saveFileToDB } from './db.js';
+import { $ } from './db.js';
 import { S } from './state.js';
 import { ASR_MODELS, startElapsedTimer, stopElapsedTimer, hideAutoTimeModal } from './auto-time.js';
 import { handleLyricsFile } from './import-export.js';
-import { updateEditHighlighter, startEditSync } from './editing.js';
 import { detectBgRoles, lineMainStartMs } from './parser.js';
 import * as bridge from './bridge.js';
 import * as config from './config.js';

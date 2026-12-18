@@ -1,5 +1,4 @@
 // ── Keybindings System ──
-import { $ } from './db.js';
 import * as config from './config.js';
 
 // Default keybindings: action name → key combo string

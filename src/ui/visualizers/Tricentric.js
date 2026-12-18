@@ -14,7 +14,6 @@ export default function Tricentric() {
     let visualArray;
     const fsize = 4096;
     const numBars = 32;
-    let spectrum;
 
     const vertexShader = [
         'void main() {',
@@ -44,7 +43,6 @@ export default function Tricentric() {
         },
         make() {
             group = new THREE.Group();
-            spectrum = { getVisualBins };
             analyser.fftSize = fsize;
             bufferLength = analyser.frequencyBinCount;
             dataArray = new Uint8Array(bufferLength);

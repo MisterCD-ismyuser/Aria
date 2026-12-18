@@ -24,7 +24,7 @@ export function load() {
         // loadConfig may return a promise (PyQt6) or a string
         if (json && typeof json.then === 'function') {
             json.then(function(raw) {
-                try { _config = JSON.parse(raw || '{}'); } catch(e) { _config = {}; }
+                try { _config = JSON.parse(raw || '{}'); } catch(_e) { _config = {}; }
                 _loaded = true;
             });
             return _config;
@@ -90,7 +90,7 @@ function _persist() {
     // separately (bridge saveEditorHistory / saveEditorSession) and must
     // never ride along on general config saves - they can be multi-MB and
     // were stuttering the UI on every flush.
-    const { history, session, ...rest } = _config;
+    const { history: _history, session: _session, ...rest } = _config;
     bridge.saveConfig(rest);
 }
 

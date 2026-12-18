@@ -14,7 +14,6 @@ export default function Iris() {
     let visualArray;
     const fsize = 4096;
     const numBars = 128;
-    let spectrum;
 
     const vertexShader = [
         'varying vec4 pos;',
@@ -46,7 +45,6 @@ export default function Iris() {
         },
         make() {
             group = new THREE.Group();
-            spectrum = { getVisualBins };
             analyser.fftSize = fsize;
             bufferLength = analyser.frequencyBinCount;
             dataArray = new Uint8Array(bufferLength);

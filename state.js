@@ -189,7 +189,7 @@ export async function loadSession() {
                 } else {
                     initializeFallbackHistory();
                 }
-            } catch(e) {
+            } catch(_e) {
                 initializeFallbackHistory();
             }
         } else {

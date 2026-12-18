@@ -14,7 +14,6 @@ export default function Barred() {
     let visualArray;
     const fsize = 4096;
     const numBars = 64;
-    let spectrum;
 
     const vertexShader = [
         'void main() {',
@@ -37,7 +36,6 @@ export default function Barred() {
         },
         make() {
             group = new THREE.Group();
-            spectrum = { getVisualBins };
             analyser.fftSize = fsize;
             bufferLength = analyser.frequencyBinCount;
             dataArray = new Uint8Array(bufferLength);

@@ -47,8 +47,9 @@ if sys.platform == "linux":
         pass
 
 from PyQt6.QtCore import Qt, QUrl, pyqtSlot, QTimer, QObject, QEvent
+from PyQt6.QtGui import QIcon, QAction, QCursor, QPixmap, QPainter, QColor
 from PyQt6.QtWidgets import (
-    QApplication, QMainWindow, QWidget,
+    QApplication, QMainWindow, QWidget, QMenu, QSystemTrayIcon,
 )
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
@@ -558,6 +559,11 @@ class LyricsEditorWindow(QMainWindow):
 
         self.bridge = WebBridge(self)
         self.bridge.set_http_port(self._port)
+        self.bridge.player_event.connect(self._on_player_event)
+        self._close_to_tray = bool(self.bridge._config_cache.get("close_to_tray", False))
+        self._tray_icon = None
+        self._force_quit = False
+        self._tray_menu = None
 
         # ── Web Engine ──
         self.web_profile = _build_web_profile(self)
@@ -710,6 +716,9 @@ class LyricsEditorWindow(QMainWindow):
         self.web_view.loadFinished.connect(self._on_first_load)
         self._load_finished_fired = False
 
+        if self._close_to_tray:
+            self._ensure_tray_icon()
+
     def queue_open_files(self, paths: list[str]) -> None:
         """Queue files opened before the frontend finished loading."""
         try:
@@ -722,6 +731,10 @@ class LyricsEditorWindow(QMainWindow):
         self.queue_open_files(paths)
         self.activate_instance()
 
+    def _on_player_event(self, event_name: str, payload) -> None:
+        if event_name == "wake_fired":
+            self.activate_instance()
+
     def activate_instance(self) -> None:
         """Bring the primary window forward without disturbing its state."""
         try:
@@ -733,6 +746,75 @@ class LyricsEditorWindow(QMainWindow):
             self.activateWindow()
         except Exception:
             pass
+
+    def _tray_icon_image(self) -> QIcon:
+        icon = QApplication.instance().windowIcon()
+        if not icon.isNull():
+            return icon
+        for name in ("aria", "audio-x-generic", "applications-multimedia"):
+            icon = QIcon.fromTheme(name)
+            if not icon.isNull():
+                return icon
+        pixmap = QPixmap(64, 64)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#66b3ff"))
+        painter.drawEllipse(6, 6, 52, 52)
+        painter.end()
+        return QIcon(pixmap)
+
+    def _ensure_tray_icon(self) -> None:
+        if self._tray_icon is not None:
+            self._tray_icon.show()
+            return
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            logger.info("System tray is not available on this desktop")
+            return
+        self._tray_icon = QSystemTrayIcon(self._tray_icon_image(), self)
+        self._tray_icon.setToolTip("Aria")
+        self._tray_menu = QMenu()
+        self._tray_show_action = QAction("Show Aria", self._tray_menu)
+        self._tray_show_action.triggered.connect(self.activate_instance)
+        self._tray_quit_action = QAction("Quit Aria", self._tray_menu)
+        self._tray_quit_action.triggered.connect(self._quit_from_tray)
+        self._tray_menu.addAction(self._tray_show_action)
+        self._tray_menu.addSeparator()
+        self._tray_menu.addAction(self._tray_quit_action)
+        self._tray_icon.setContextMenu(self._tray_menu)
+        self._tray_icon.activated.connect(self._on_tray_activated)
+        self._tray_icon.show()
+
+    def _on_tray_activated(self, reason) -> None:
+        if reason == QSystemTrayIcon.ActivationReason.Context:
+            QTimer.singleShot(100, self._show_tray_menu_if_needed)
+            return
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+            QSystemTrayIcon.ActivationReason.MiddleClick,
+        ):
+            self.activate_instance()
+
+    def _show_tray_menu_if_needed(self) -> None:
+        if self._tray_menu is not None and not self._tray_menu.isVisible():
+            self._tray_menu.popup(QCursor.pos())
+
+    def _quit_from_tray(self) -> None:
+        self._force_quit = True
+        self.activate_instance()
+        QTimer.singleShot(0, self.close)
+
+    def set_close_to_tray(self, enabled: bool) -> None:
+        self._close_to_tray = bool(enabled)
+        if self._close_to_tray:
+            self._ensure_tray_icon()
+            return
+        if self._tray_icon is not None:
+            self._tray_icon.hide()
+        if not self.isVisible() or self.isMinimized():
+            self.activate_instance()
 
     def _on_first_load(self, ok):
         if self._load_finished_fired: return
@@ -791,6 +873,11 @@ class LyricsEditorWindow(QMainWindow):
 
     def _cleanup(self):
         """Shut down services. Called by closeEvent and aboutToQuit."""
+        if self._tray_icon is not None:
+            try:
+                self._tray_icon.hide()
+            except Exception:
+                pass
         if hasattr(self, "_purge_timer") and self._purge_timer:
             try:
                 self._purge_timer.stop()
@@ -841,12 +928,24 @@ class LyricsEditorWindow(QMainWindow):
         if not self._close_confirmed:
             try:
                 if self.bridge.editor_has_unsaved_work():
+                    self._force_quit = False
                     event.ignore()
                     self.bridge.player_event.emit(
                         "app_close_warning", {"reason": "editor"}
                     )
                     return
+            except Exception as e:
+                logger.debug("closeEvent guard check failed: %s", e)
+        if self._close_to_tray and not self._close_confirmed and not self._force_quit:
+            self._ensure_tray_icon()
+            if self._tray_icon is not None and self._tray_icon.isVisible():
+                self.hide()
+                event.ignore()
+                return
+        if not self._close_confirmed:
+            try:
                 if self.bridge.has_active_alarms():
+                    self._force_quit = False
                     event.ignore()
                     self.bridge.player_event.emit(
                         "app_close_warning", {"reason": "alarm"}
@@ -855,6 +954,7 @@ class LyricsEditorWindow(QMainWindow):
             except Exception as e:
                 logger.debug("closeEvent guard check failed: %s", e)
         self._close_confirmed = False
+        self._force_quit = False
         if self._server:
             self._server.shutdown()
         self._cleanup()

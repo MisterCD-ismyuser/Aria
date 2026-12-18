@@ -149,7 +149,7 @@ export function parseLRC(content) {
   const lines = content.split(/\r?\n/), cues = [];
   const re = /^(\s*\[\d{1,3}:\d{2}(?:\.\d{2,3})?\]\s*)+(.*)/;
   let id = 1, wid = 1;
-  lines.forEach((line, li) => {
+  lines.forEach((line, _li) => {
     const m = line.match(re);
     if (!m) return;
     const ts = m[1], raw = m[2];
@@ -348,7 +348,7 @@ export function parseJSON_(content) {
       text: c.text||'', 
       words: c.words || null 
     }));
-  } catch(e) { return []; }
+  } catch(_e) { return []; }
 }
 
 export function parseMetadata(content, format) {
